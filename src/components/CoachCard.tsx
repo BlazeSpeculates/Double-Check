@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Lightbulb, Play, RotateCcw, CheckCircle2, ArrowRight, Loader2 } from 'lucide-react';
+import { Eye, Lightbulb, Play, RotateCcw, CheckCircle2, ArrowRight } from 'lucide-react';
 import type { AnalyzedMove, EvalScore, RescueState, VoiceMode } from '../types';
 import { formatEval, scoreForSide } from '../analysis/winChance';
 import { GRADE_META } from '../analysis/grading';
@@ -13,9 +13,6 @@ interface CoachCardProps {
   initialEval: EvalScore;
   whiteAccuracy: number;
   blackAccuracy: number;
-  isAnalyzing?: boolean;
-  analyzedMovesCount?: number;
-  totalMovesCount?: number;
   rescueState: RescueState | null;
   isRescueCandidate: boolean;
   onStartRescue: () => void;
@@ -35,9 +32,6 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
   initialEval,
   whiteAccuracy,
   blackAccuracy,
-  isAnalyzing = false,
-  analyzedMovesCount = 0,
-  totalMovesCount = 0,
   rescueState,
   isRescueCandidate,
   onStartRescue,
@@ -57,26 +51,21 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
         data-testid="coach-card"
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-lg font-semibold text-[#f5f2eb] tracking-tight flex items-center gap-2">
-            <span>{isAnalyzing ? 'Analyzing game' : 'Ready to review'}</span>
-            {isAnalyzing && <Loader2 className="w-4 h-4 text-[#d4a24c] animate-spin" />}
+          <h2 className="font-display text-lg font-semibold text-[#f5f2eb] tracking-tight">
+            Ready to review
           </h2>
           <span className="font-mono tabular-nums text-xs text-[#9e998f]">
             {formatEval(initialEval)}
           </span>
         </div>
         <p className="text-xs sm:text-[13px] leading-relaxed text-[#c9c5bc]">
-          {isAnalyzing
+          {voice === 'warm'
             ? openingName
-              ? `Opened with ${openingName}. Evaluating ${analyzedMovesCount} of ${totalMovesCount} moves in the background—step through or click any move now.`
-              : `Evaluating ${analyzedMovesCount} of ${totalMovesCount} moves in the background—step through or jump to any move right away.`
-            : voice === 'warm'
-              ? openingName
-                ? `This game opened with ${openingName}. White scored ${whiteAccuracy}% and Black scored ${blackAccuracy}%. Step through or jump to key moments.`
-                : `White scored ${whiteAccuracy}% accuracy and Black scored ${blackAccuracy}%. Step through or jump to your first turning point.`
-              : openingName
-                ? `${openingName}. White ${whiteAccuracy}% · Black ${blackAccuracy}%.`
-                : `White ${whiteAccuracy}% · Black ${blackAccuracy}%. Review complete.`}
+              ? `This game opened with ${openingName}. White scored ${whiteAccuracy}% and Black scored ${blackAccuracy}%. Step through or jump to key moments.`
+              : `White scored ${whiteAccuracy}% accuracy and Black scored ${blackAccuracy}%. Step through or jump to your first turning point.`
+            : openingName
+              ? `${openingName}. White ${whiteAccuracy}% · Black ${blackAccuracy}%.`
+              : `White ${whiteAccuracy}% · Black ${blackAccuracy}%. Review complete.`}
         </p>
         {hasKeyMoments && (
           <div className="pt-0.5">
@@ -95,35 +84,6 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
   }
 
   const moveLabel = `${move.moveNumber}${move.side === 'w' ? '.' : '...'} ${move.san}`;
-
-  // Selected move has not finished Stockfish analysis yet (priority queued automatically)
-  if (move.isAnalyzed === false) {
-    return (
-      <div
-        className="bg-[#23211d] lg:bg-transparent p-3.5 sm:p-4 space-y-2.5 rounded-lg lg:rounded-none border border-[#312e29] lg:border-0"
-        data-testid="coach-card"
-        data-analyzing-move="true"
-      >
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2.5">
-            <span className="font-mono font-semibold text-base text-[#f5f2eb]">{moveLabel}</span>
-            <span
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#2f2b25] border border-[#38342e] text-[11px] font-medium text-[#d4a24c]"
-              data-testid="analyzing-move-state"
-            >
-              <Loader2 className="w-3 h-3 animate-spin" />
-              <span>Analyzing this move...</span>
-            </span>
-          </div>
-        </div>
-        <p className="text-sm leading-relaxed text-[#a8a399]">
-          {voice === 'warm'
-            ? 'Prioritizing this position in Stockfish now—grading and coaching will appear in a moment.'
-            : 'Prioritizing position in Stockfish...'}
-        </p>
-      </div>
-    );
-  }
 
   const evalBeforeStr = formatEval(move.evalBefore);
   const evalAfterStr = formatEval(move.evalAfter, move.isCheckmate ? move.side : null);

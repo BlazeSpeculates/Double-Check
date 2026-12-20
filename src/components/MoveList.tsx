@@ -81,15 +81,7 @@ export const MoveList: React.FC<MoveListProps> = React.memo(({
               }`}
             >
               <span className="font-mono text-[13px]">{row.white.san}</span>
-              {row.white.isAnalyzed === false ? (
-                <span
-                  className="w-3.5 h-3.5 rounded-full bg-[#38342e] animate-pulse shrink-0"
-                  aria-label="Pending analysis"
-                  data-pending="true"
-                />
-              ) : (
-                <GradeBadge grade={row.white.grade} size="xs" />
-              )}
+              <GradeBadge grade={row.white.grade} size="xs" />
             </button>
           ) : (
             <span className="px-2.5 py-1.5 text-[#5b5750] font-mono text-xs flex items-center">…</span>
@@ -109,15 +101,7 @@ export const MoveList: React.FC<MoveListProps> = React.memo(({
               }`}
             >
               <span className="font-mono text-[13px]">{row.black.san}</span>
-              {row.black.isAnalyzed === false ? (
-                <span
-                  className="w-3.5 h-3.5 rounded-full bg-[#38342e] animate-pulse shrink-0"
-                  aria-label="Pending analysis"
-                  data-pending="true"
-                />
-              ) : (
-                <GradeBadge grade={row.black.grade} size="xs" />
-              )}
+              <GradeBadge grade={row.black.grade} size="xs" />
             </button>
           ) : (
             <span />

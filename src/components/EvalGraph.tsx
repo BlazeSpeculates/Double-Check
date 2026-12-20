@@ -4,7 +4,6 @@ import { GRADE_META } from '../analysis/grading';
 
 interface EvalGraphProps {
   initialWhiteWinPct: number;
-  isInitialAnalyzed?: boolean;
   moves: AnalyzedMove[];
   currentPly: number; // 0 = start, 1..N = after ply
   onSelectPly: (ply: number) => void;
@@ -24,85 +23,39 @@ const toY = (pct: number) =>
  */
 export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({
   initialWhiteWinPct,
-  isInitialAnalyzed = true,
   moves,
   currentPly,
   onSelectPly,
 }) => {
-  const { points, totalSteps, staticLayers } = useMemo(() => {
-    const pts: Array<{ ply: number; pct: number; ready: boolean }> = [
-      { ply: 0, pct: initialWhiteWinPct, ready: isInitialAnalyzed },
+  const { points, totalSteps, areaPath, lineCoords } = useMemo(() => {
+    const pts: Array<{ ply: number; pct: number }> = [
+      { ply: 0, pct: initialWhiteWinPct },
       ...moves.map((m) => ({
         ply: m.ply,
         pct: m.whiteWinPctAfter,
-        ready: m.isAnalyzed !== false,
       })),
     ];
 
     const steps = Math.max(1, pts.length - 1);
     const toX = (idx: number) => (idx / steps) * WIDTH;
 
-    // Group contiguous analyzed points into segments so unanalyzed gaps never render fake flat 50% lines
-    const segments: Array<Array<{ ply: number; pct: number }>> = [];
-    let currentSeg: Array<{ ply: number; pct: number }> = [];
-    for (const pt of pts) {
-      if (pt.ready) {
-        currentSeg.push({ ply: pt.ply, pct: pt.pct });
-      } else if (currentSeg.length > 0) {
-        segments.push(currentSeg);
-        currentSeg = [];
-      }
-    }
-    if (currentSeg.length > 0) {
-      segments.push(currentSeg);
-    }
+    const coords = pts
+      .map((p) => `${toX(p.ply).toFixed(1)},${toY(p.pct).toFixed(1)}`)
+      .join(' ');
+    const area =
+      `M 0,${HEIGHT} ` +
+      pts.map((p) => `L ${toX(p.ply).toFixed(1)},${toY(p.pct).toFixed(1)}`).join(' ') +
+      ` L ${WIDTH},${HEIGHT} Z`;
 
-    const layers = segments.map((seg, idx) => {
-      if (seg.length === 1) {
-        const p = seg[0];
-        return (
-          <circle
-            key={`seg-dot-${idx}-${p.ply}`}
-            cx={toX(p.ply)}
-            cy={toY(p.pct)}
-            r="2.4"
-            fill="#d4a24c"
-          />
-        );
-      }
-      const lineCoords = seg
-        .map((p) => `${toX(p.ply).toFixed(1)},${toY(p.pct).toFixed(1)}`)
-        .join(' ');
-      const firstX = toX(seg[0].ply).toFixed(1);
-      const lastX = toX(seg[seg.length - 1].ply).toFixed(1);
-      const areaPath =
-        `M ${firstX},${HEIGHT} ` +
-        seg.map((p) => `L ${toX(p.ply).toFixed(1)},${toY(p.pct).toFixed(1)}`).join(' ') +
-        ` L ${lastX},${HEIGHT} Z`;
-
-      return (
-        <g key={`seg-${idx}-${seg[0].ply}`}>
-          <path d={areaPath} fill="#efece5" opacity="0.88" />
-          <polyline
-            points={lineCoords}
-            fill="none"
-            stroke="#d4a24c"
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-          />
-        </g>
-      );
-    });
-
-    return { points: pts, totalSteps: steps, staticLayers: layers };
-  }, [initialWhiteWinPct, isInitialAnalyzed, moves]);
+    return { points: pts, totalSteps: steps, areaPath: area, lineCoords: coords };
+  }, [initialWhiteWinPct, moves]);
 
   const toX = (idx: number) => (idx / totalSteps) * WIDTH;
   const midY = toY(50);
   const clampedIdx = Math.min(currentPly, points.length - 1);
   const activePoint = points[clampedIdx];
   const activeX = toX(clampedIdx);
-  const activeY = toY(activePoint?.ready ? activePoint.pct : 50);
+  const activeY = toY(activePoint ? activePoint.pct : 50);
 
   const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -127,7 +80,14 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({
         role="img"
         aria-label="Clickable evaluation graph showing White and Black winning chances across the game"
       >
-        {staticLayers}
+        <path d={areaPath} fill="#efece5" opacity="0.88" />
+        <polyline
+          points={lineCoords}
+          fill="none"
+          stroke="#d4a24c"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
 
         {/* Even 50% center line */}
         <line
@@ -141,9 +101,8 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({
           opacity="0.7"
         />
 
-        {/* Turning-point dots for analyzed Blunder / Mistake / Miss / Brilliant */}
+        {/* Turning-point dots for Blunder / Mistake / Miss / Brilliant */}
         {moves.map((m) => {
-          if (m.isAnalyzed === false) return null;
           if (
             m.grade !== 'blunder' &&
             m.grade !== 'mistake' &&
@@ -176,16 +135,14 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({
           strokeWidth="1.6"
           opacity="0.9"
         />
-        {activePoint?.ready && (
-          <circle
-            cx={activeX}
-            cy={activeY}
-            r="3.8"
-            fill="#d4a24c"
-            stroke="#161512"
-            strokeWidth="1.2"
-          />
-        )}
+        <circle
+          cx={activeX}
+          cy={activeY}
+          r="3.8"
+          fill="#d4a24c"
+          stroke="#161512"
+          strokeWidth="1.2"
+        />
       </svg>
     </div>
   );

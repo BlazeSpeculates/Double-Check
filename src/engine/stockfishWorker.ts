@@ -9,7 +9,6 @@ import type {
   Side,
 } from '../types';
 import { normalizeScoreToWhite } from '../analysis/winChance';
-import { AnalysisPriorityQueue } from '../analysis/analysisQueue';
 import {
   chooseBotMove,
   computeBotDelayMs,
@@ -21,7 +20,7 @@ export type StockfishSource = 'stockfish-19-lite' | 'stockfish-wasm' | 'stockfis
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   depth: 12,
-  movetimeMs: 1000,
+  movetimeMs: 500,
   multipv: 2,
 };
 
@@ -521,11 +520,19 @@ export class StockfishAnalyzer {
       const ply = game.plies[i];
       const prefix = ply.side === 'w' ? `${ply.moveNumber}.` : `${ply.moveNumber}...`;
       onProgress({
-        completed: i + 1,
+        completed: i,
         total: totalPlies,
-        currentMoveLabel: `Scanning move ${i + 1} of ${totalPlies} (${prefix} ${ply.san})... checking for turning points`,
+        currentMoveLabel: `Scanning ${prefix} ${ply.san} — checking tactics & turning points`,
       });
       results.push(await this.analyzePosition(ply.fenAfter, config));
+      onProgress({
+        completed: i + 1,
+        total: totalPlies,
+        currentMoveLabel:
+          i + 1 < totalPlies
+            ? `Scanned ${prefix} ${ply.san}`
+            : 'Building your coaching report...',
+      });
     }
 
     // Ensure progress finishes at 100%
@@ -538,53 +545,6 @@ export class StockfishAnalyzer {
     }
 
     return results;
-  }
-
-  /**
-   * Streams Stockfish evaluations position-by-position using an AnalysisPriorityQueue,
-   * allowing the user to prioritize any ply mid-scan before resuming the sequential sweep.
-   */
-  async analyzeGameProgressive(
-    game: ParsedGame,
-    queue: AnalysisPriorityQueue,
-    onPositionAnalyzed: (posIndex: number, analysis: PositionAnalysis) => void,
-    config: EngineConfig = DEFAULT_ENGINE_CONFIG
-  ): Promise<void> {
-    this.cancelled = false;
-    await this.init(config);
-    if (this.cancelled) throw new Error('Analysis cancelled');
-
-    if (this.worker) {
-      this.worker.postMessage('ucinewgame');
-      await new Promise<void>((resolve) => {
-        const w = this.worker;
-        if (!w) {
-          resolve();
-          return;
-        }
-        const onReady = (e: MessageEvent) => {
-          const text = typeof e.data === 'string' ? e.data : String(e.data ?? '');
-          if (text.includes('readyok')) {
-            w.removeEventListener('message', onReady);
-            resolve();
-          }
-        };
-        w.addEventListener('message', onReady);
-        w.postMessage('isready');
-      });
-    }
-
-    while (!this.cancelled) {
-      const posIndex = queue.nextIndex();
-      if (posIndex === null) break;
-
-      const fen = posIndex === 0 ? game.initialFen : game.plies[posIndex - 1].fenAfter;
-      const analysis = await this.analyzePosition(fen, config);
-      if (this.cancelled) throw new Error('Analysis cancelled');
-
-      queue.markCompleted(posIndex);
-      onPositionAnalyzed(posIndex, analysis);
-    }
   }
 
   cancel(): void {

@@ -8,10 +8,6 @@ import {
   Repeat2,
   FastForward,
   ArrowLeft,
-  Loader2,
-  Square as StopIcon,
-  AlertTriangle,
-  RotateCcw,
 } from 'lucide-react';
 import type { GameReview, RescueState, VoiceMode } from '../types';
 import type { BoardThemeId, PieceSetId } from '../data/appearance';
@@ -41,10 +37,6 @@ interface ReviewWorkspaceProps {
   showCoords: boolean;
   showKeyHints: boolean;
   onNewGame: () => void;
-  onPrioritizePly?: (ply: number) => void;
-  onStopAnalysis?: () => void;
-  engineError?: string | null;
-  onRetryAnalysis?: () => void;
 }
 
 export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
@@ -55,15 +47,10 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   showCoords,
   showKeyHints,
   onNewGame,
-  onPrioritizePly,
-  onStopAnalysis,
-  engineError = null,
-  onRetryAnalysis,
 }) => {
   const [currentPly, setCurrentPly] = useState<number>(0);
   const [flipped, setFlipped] = useState<boolean>(review.playerSide === 'b');
   const [mobileTab, setMobileTab] = useState<'moves' | 'summary'>('moves');
-  const [waitingForNextKey, setWaitingForNextKey] = useState<boolean>(false);
 
   // Persistent per-ply 3-Try Rescue state within the active review session
   const [rescueMap, setRescueMap] = useState<Record<number, RescueState>>({});
@@ -96,14 +83,9 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   }, []);
 
   const currentMove = currentPly > 0 ? review.moves[currentPly - 1] ?? null : null;
-  const isCurrentAnalyzed =
-    currentPly === 0
-      ? review.isInitialAnalyzed !== false
-      : Boolean(currentMove && currentMove.isAnalyzed !== false);
 
   const isRescueCandidate = Boolean(
     currentMove &&
-      currentMove.isAnalyzed !== false &&
       currentMove.side === review.playerSide &&
       GRADE_META[currentMove.grade].isRescueCandidate
   );
@@ -116,22 +98,13 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   const keyMomentPlies = useMemo(
     () =>
       review.moves
-        .filter((m) => m.isAnalyzed !== false && GRADE_META[m.grade].isKeyMoment)
+        .filter((m) => GRADE_META[m.grade].isKeyMoment)
         .map((m) => m.ply),
     [review.moves]
   );
 
-  // Trigger priority Stockfish evaluation whenever user inspects an unanalyzed ply
-  useEffect(() => {
-    if (!review.isAnalyzing || !onPrioritizePly) return;
-    if (!isCurrentAnalyzed) {
-      onPrioritizePly(currentPly);
-    }
-  }, [currentPly, isCurrentAnalyzed, onPrioritizePly, review.isAnalyzing]);
-
   const navigateToPly = useCallback(
     (ply: number) => {
-      setWaitingForNextKey(false);
       const clamped = Math.max(0, Math.min(review.moves.length, ply));
       setCurrentPly(clamped);
     },
@@ -162,7 +135,6 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         performance.now()
       );
       if (step === 0) return;
-      setWaitingForNextKey(false);
       setCurrentPly((p) => Math.max(0, Math.min(review.moves.length, p + step)));
     };
     el.addEventListener('wheel', handleWheel, { passive: false });
@@ -170,42 +142,16 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   }, [review.moves.length]);
 
   const jumpToNextKeyMoment = useCallback(() => {
+    if (keyMomentPlies.length === 0) return;
     const next = keyMomentPlies.find((p) => p > currentPly);
-    if (next !== undefined) {
-      navigateToPly(next);
-      return;
-    }
-    if (review.isAnalyzing) {
-      setWaitingForNextKey(true);
-      return;
-    }
-    if (keyMomentPlies.length > 0) {
-      navigateToPly(keyMomentPlies[0]);
-    }
-  }, [currentPly, keyMomentPlies, navigateToPly, review.isAnalyzing]);
-
-  // Complete a deferred Next Key jump as soon as an upcoming ply finishes scanning
-  useEffect(() => {
-    if (!waitingForNextKey) return;
-    const next = keyMomentPlies.find((p) => p > currentPly);
-    if (next !== undefined) {
-      setWaitingForNextKey(false);
-      setCurrentPly(next);
-      return;
-    }
-    if (!review.isAnalyzing) {
-      setWaitingForNextKey(false);
-      if (keyMomentPlies.length > 0) {
-        setCurrentPly(keyMomentPlies[0]);
-      }
-    }
-  }, [currentPly, keyMomentPlies, review.isAnalyzing, waitingForNextKey]);
+    navigateToPly(next ?? keyMomentPlies[0]);
+  }, [currentPly, keyMomentPlies, navigateToPly]);
 
   // Jump to first move with a given grade (optional click-to-filter helper on left summary grid)
   const jumpToGrade = useCallback(
     (grade: (typeof GRADE_ORDER)[number]) => {
       const candidates = review.moves
-        .filter((m) => m.isAnalyzed !== false && m.grade === grade)
+        .filter((m) => m.grade === grade)
         .map((m) => m.ply);
       if (candidates.length === 0) return;
       const next = candidates.find((p) => p > currentPly);
@@ -437,12 +383,12 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         : null;
 
   const displayGrade =
-    pvState.active || isRescueTrying || !currentMove || currentMove.isAnalyzed === false
+    pvState.active || isRescueTrying || !currentMove
       ? null
       : currentMove.grade;
 
   const arrows: BoardArrow[] = useMemo(() => {
-    if (pvState.active || !currentMove || currentMove.isAnalyzed === false || isRescueHidden) {
+    if (pvState.active || !currentMove || isRescueHidden) {
       return [];
     }
 
@@ -482,19 +428,9 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
     return list;
   }, [currentMove, isRescueHidden, pvState.active]);
 
-  const evalScore =
-    currentMove && currentMove.isAnalyzed !== false ? currentMove.evalAfter : review.initialEval;
-  const whiteWinPct =
-    currentMove && currentMove.isAnalyzed !== false
-      ? currentMove.whiteWinPctAfter
-      : review.initialWhiteWinPct;
-  const checkmateWinner =
-    currentMove?.isAnalyzed !== false && currentMove?.isCheckmate ? currentMove.side : null;
-
-  const analyzedMovesCount =
-    review.analyzedMovesCount ?? review.moves.filter((m) => m.isAnalyzed !== false).length;
-  const totalMovesCount = review.totalMovesCount ?? review.moves.length;
-  const hasAnyAccuracy = !review.isAnalyzing || analyzedMovesCount > 0;
+  const evalScore = currentMove ? currentMove.evalAfter : review.initialEval;
+  const whiteWinPct = currentMove ? currentMove.whiteWinPctAfter : review.initialWhiteWinPct;
+  const checkmateWinner = currentMove?.isCheckmate ? currentMove.side : null;
 
   const whiteName = review.game.headers.White || 'White';
   const blackName = review.game.headers.Black || 'Black';
@@ -563,24 +499,15 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         </button>
       </div>
 
-      {(keyMomentPlies.length > 0 || review.isAnalyzing) && (
+      {keyMomentPlies.length > 0 && (
         <button
           type="button"
           onClick={jumpToNextKeyMoment}
           title="Next Key Moment (Space)"
           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#d4a24c] hover:bg-[#e0b15d] text-[#161512] font-semibold text-xs transition-colors whitespace-nowrap min-h-[32px]"
         >
-          {waitingForNextKey ? (
-            <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>Scanning...</span>
-            </>
-          ) : (
-            <>
-              <FastForward className="w-3.5 h-3.5" />
-              <span>Next Key</span>
-            </>
-          )}
+          <FastForward className="w-3.5 h-3.5" />
+          <span>Next Key</span>
         </button>
       )}
     </div>
@@ -598,48 +525,13 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>New</span>
         </button>
-        {review.isAnalyzing ? (
-          <div
-            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#23211d] border border-[#38342e] text-[11px] font-mono text-[#d4a24c]"
-            data-testid="analysis-progress-pill-mobile"
-          >
-            <Loader2 className="w-3 h-3 animate-spin" />
-            <span>
-              Analyzing {analyzedMovesCount} / {totalMovesCount}...
-            </span>
-          </div>
-        ) : (
-          <span className="truncate font-medium text-[#e8e5df]">
-            {whiteName} vs {blackName}
-          </span>
-        )}
+        <span className="truncate font-medium text-[#e8e5df]">
+          {whiteName} vs {blackName}
+        </span>
         <span className="font-mono tabular-nums whitespace-nowrap text-[#d4a24c]">
-          {hasAnyAccuracy ? `${review.whiteAccuracy}% / ${review.blackAccuracy}%` : '— / —'}
+          {review.whiteAccuracy}% / {review.blackAccuracy}%
         </span>
       </div>
-
-      {/* Inline non-blocking error notice if Stockfish worker fails */}
-      {engineError && (
-        <div
-          role="alert"
-          className="mb-3 rounded-lg bg-[#23211d] border border-[#f87171]/40 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
-        >
-          <div className="flex items-center gap-2 text-[#fca5a5] min-w-0">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span className="truncate">{engineError}</span>
-          </div>
-          {onRetryAnalysis && (
-            <button
-              type="button"
-              onClick={onRetryAnalysis}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#d4a24c] hover:bg-[#e0b15d] text-[#161512] font-semibold shrink-0"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Retry</span>
-            </button>
-          )}
-        </div>
-      )}
 
       {/* Classic Lichess 3-Zone Desktop Layout: Left Rail | Eval + Chessground Board | Right Move Column */}
       <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(380px,1fr)_332px] gap-3 lg:gap-4 items-start">
@@ -661,32 +553,6 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               </span>
             </div>
 
-            {review.isAnalyzing && (
-              <div
-                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-[#1a1815] border border-[#38342e] text-[11px]"
-                data-testid="analysis-progress-pill"
-              >
-                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[#d4a24c]">
-                  <Loader2 className="w-3 h-3 animate-spin shrink-0" />
-                  <span>
-                    Analyzing {analyzedMovesCount} / {totalMovesCount}...
-                  </span>
-                </span>
-                {onStopAnalysis && (
-                  <button
-                    type="button"
-                    onClick={onStopAnalysis}
-                    aria-label="Stop analysis"
-                    title="Stop background analysis"
-                    className="inline-flex items-center gap-1 text-[10px] text-[#9e998f] hover:text-[#f5f2eb] transition-colors"
-                  >
-                    <StopIcon className="w-2.5 h-2.5 fill-current" />
-                    <span>Stop</span>
-                  </button>
-                )}
-              </div>
-            )}
-
             <div className="space-y-1.5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -700,7 +566,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                   className="font-mono tabular-nums font-bold text-[#f5f2eb]"
                   data-testid="white-accuracy"
                 >
-                  {hasAnyAccuracy ? `${review.whiteAccuracy}%` : '—'}
+                  {review.whiteAccuracy}%
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -715,7 +581,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                   className="font-mono tabular-nums font-bold text-[#f5f2eb]"
                   data-testid="black-accuracy"
                 >
-                  {hasAnyAccuracy ? `${review.blackAccuracy}%` : '—'}
+                  {review.blackAccuracy}%
                 </span>
               </div>
             </div>
@@ -745,7 +611,6 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           <div className="bg-[#23211d] border border-[#312e29] rounded-lg p-3">
             <EvalGraph
               initialWhiteWinPct={review.initialWhiteWinPct}
-              isInitialAnalyzed={review.isInitialAnalyzed}
               moves={review.moves}
               currentPly={currentPly}
               onSelectPly={navigateToPly}
@@ -857,9 +722,6 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               initialEval={review.initialEval}
               whiteAccuracy={review.whiteAccuracy}
               blackAccuracy={review.blackAccuracy}
-              isAnalyzing={review.isAnalyzing}
-              analyzedMovesCount={analyzedMovesCount}
-              totalMovesCount={totalMovesCount}
               rescueState={activeRescueState}
               isRescueCandidate={isRescueCandidate}
               onStartRescue={handleStartRescue}
@@ -942,9 +804,6 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               initialEval={review.initialEval}
               whiteAccuracy={review.whiteAccuracy}
               blackAccuracy={review.blackAccuracy}
-              isAnalyzing={review.isAnalyzing}
-              analyzedMovesCount={analyzedMovesCount}
-              totalMovesCount={totalMovesCount}
               rescueState={activeRescueState}
               isRescueCandidate={isRescueCandidate}
               onStartRescue={handleStartRescue}

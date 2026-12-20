@@ -160,8 +160,6 @@ export interface AnalyzedMove extends ParsedPly {
     uciMoves: string[];
     sanMoves: string[];
   } | null;
-  /** False while progressive background scan has not yet completed both fenBefore & fenAfter */
-  isAnalyzed?: boolean;
 }
 
 export type GradeCounts = Record<MoveGrade, number>;
@@ -180,10 +178,6 @@ export interface GameReview {
   openingEco: string | null;
   analysisDepth: number;
   engineSource: 'stockfish-19-lite' | 'stockfish-wasm' | 'stockfish-js';
-  isAnalyzing?: boolean;
-  isInitialAnalyzed?: boolean;
-  analyzedMovesCount?: number;
-  totalMovesCount?: number;
 }
 
 export type RescueStatus = 'prompt' | 'trying' | 'solved' | 'revealed';

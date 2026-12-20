@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GameReview, ParsedGame, PositionAnalysis, Side, VoiceMode } from './types';
+import type { EngineProgress, GameReview, ParsedGame, Side, VoiceMode } from './types';
 import { APP_VERSION } from './version';
 import {
   loadSavedBoardTheme,
@@ -14,17 +14,26 @@ import {
   type BoardThemeId,
   type PieceSetId,
 } from './data/appearance';
+import { getGameOpeningMatch } from './data/openingBook';
 import { parsePgnGame } from './analysis/pgnParser';
-import { buildProgressiveGameReview } from './analysis/reviewPipeline';
-import { AnalysisPriorityQueue } from './analysis/analysisQueue';
+import { buildGameReview } from './analysis/reviewPipeline';
 import { DEFAULT_ENGINE_CONFIG, StockfishAnalyzer } from './engine/stockfishWorker';
 import { HomeScreen } from './components/HomeScreen';
 import { PlayScreen } from './components/PlayScreen';
 import { ReviewWorkspace } from './components/ReviewWorkspace';
+import { AnalysisProgressScreen } from './components/AnalysisProgressScreen';
 import { AppearancePicker } from './components/AppearancePicker';
 
 type AppTab = 'play' | 'review';
-type ReviewView = 'home' | 'workspace';
+type ReviewView = 'home' | 'scanning' | 'workspace';
+
+interface ScanningState {
+  game: ParsedGame;
+  side: Side;
+  openingEco: string | null;
+  openingName: string | null;
+  returnTo: 'home' | 'play';
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('review');
@@ -36,13 +45,17 @@ export default function App() {
   const [showKeyHints, setShowKeyHints] = useState<boolean>(() => loadSavedShowKeyHints());
   const [validationError, setValidationError] = useState<string | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
+  const [scanningGame, setScanningGame] = useState<ScanningState | null>(null);
+  const [scanProgress, setScanProgress] = useState<EngineProgress>({
+    completed: 0,
+    total: 0,
+    currentMoveLabel: 'Preparing Stockfish 19 Lite...',
+  });
   const [review, setReview] = useState<GameReview | null>(null);
   const [reviewSessionId, setReviewSessionId] = useState<number>(0);
 
   const analyzerRef = useRef<StockfishAnalyzer | null>(null);
-  const activeQueueRef = useRef<AnalysisPriorityQueue | null>(null);
   const jobIdRef = useRef<number>(0);
-  const lastJobRef = useRef<{ game: ParsedGame; side: Side } | null>(null);
   const initialPieceSetRef = useRef<PieceSetId>(pieceSet);
 
   const handlePieceSetChange = useCallback((next: PieceSetId) => {
@@ -112,71 +125,72 @@ export default function App() {
   }, [cleanupAnalyzer]);
 
   const runAnalysis = useCallback(
-    async (game: ParsedGame, side: Side) => {
+    async (game: ParsedGame, side: Side, returnTo: 'home' | 'play') => {
       jobIdRef.current += 1;
       const jobId = jobIdRef.current;
 
       cleanupAnalyzer();
-      lastJobRef.current = { game, side };
       setEngineError(null);
+      setReview(null);
 
-      const queue = new AnalysisPriorityQueue(game.plies.length);
-      activeQueueRef.current = queue;
-      const positions: Array<PositionAnalysis | null> = new Array<PositionAnalysis | null>(
-        game.plies.length + 1
-      ).fill(null);
+      const isStandardStart =
+        game.initialFen === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+      const openingMatch = isStandardStart
+        ? getGameOpeningMatch(game.plies.map((p) => p.san))
+        : null;
 
-      // Open Review workspace immediately (0ms wait) with board, moves, and CC0 openings ready
-      const initialReview = buildProgressiveGameReview(
+      setScanningGame({
         game,
-        positions,
         side,
-        DEFAULT_ENGINE_CONFIG.depth,
-        'stockfish-19-lite',
-        true
-      );
-      setReview(initialReview);
-      setReviewSessionId((id) => id + 1);
+        openingEco: openingMatch?.eco ?? null,
+        openingName: openingMatch?.name ?? null,
+        returnTo,
+      });
+      setScanProgress({
+        completed: 0,
+        total: game.plies.length,
+        currentMoveLabel: 'Evaluating starting position...',
+      });
       setActiveTab('review');
-      setReviewView('workspace');
+      setReviewView('scanning');
 
       const analyzer = new StockfishAnalyzer();
       analyzerRef.current = analyzer;
 
       try {
-        await analyzer.analyzeGameProgressive(
+        const positions = await analyzer.analyzeGame(
           game,
-          queue,
-          (posIndex, analysis) => {
+          (progress) => {
             if (jobIdRef.current !== jobId) return;
-            positions[posIndex] = analysis;
-
-            let maxDepth = 0;
-            for (const p of positions) {
-              if (p && p.depth > maxDepth) maxDepth = p.depth;
-            }
-            const computedDepth = maxDepth || DEFAULT_ENGINE_CONFIG.depth;
-            const isDone = queue.isAllDone();
-
-            setReview(
-              buildProgressiveGameReview(
-                game,
-                positions,
-                side,
-                computedDepth,
-                analyzer.engineSource,
-                !isDone
-              )
-            );
-
-            if (isDone && analyzerRef.current === analyzer) {
-              analyzer.cancel();
-              analyzerRef.current = null;
-              activeQueueRef.current = null;
-            }
+            setScanProgress(progress);
           },
           DEFAULT_ENGINE_CONFIG
         );
+        if (jobIdRef.current !== jobId) return;
+
+        let maxDepth = 0;
+        for (const p of positions) {
+          if (p.depth > maxDepth) maxDepth = p.depth;
+        }
+        const computedDepth = maxDepth || DEFAULT_ENGINE_CONFIG.depth;
+
+        const completedReview = buildGameReview(
+          game,
+          positions,
+          side,
+          computedDepth,
+          analyzer.engineSource
+        );
+
+        if (analyzerRef.current === analyzer) {
+          analyzer.cancel();
+          analyzerRef.current = null;
+        }
+
+        setReview(completedReview);
+        setReviewSessionId((id) => id + 1);
+        setScanningGame(null);
+        setReviewView('workspace');
       } catch (err) {
         if (jobIdRef.current !== jobId) return;
         const msg = err instanceof Error ? err.message : 'Unexpected engine error';
@@ -184,24 +198,25 @@ export default function App() {
           return;
         }
         cleanupAnalyzer();
-        activeQueueRef.current = null;
         setEngineError(msg);
-        setReview((prev) => (prev ? { ...prev, isAnalyzing: false } : prev));
       }
     },
     [cleanupAnalyzer]
   );
 
-  const handlePrioritizePly = useCallback((ply: number) => {
-    activeQueueRef.current?.prioritizePly(ply);
-  }, []);
-
-  const handleStopAnalysis = useCallback(() => {
+  const handleCancelAnalysis = useCallback(() => {
     jobIdRef.current += 1;
     cleanupAnalyzer();
-    activeQueueRef.current = null;
-    setReview((prev) => (prev ? { ...prev, isAnalyzing: false } : prev));
-  }, [cleanupAnalyzer]);
+    const target = scanningGame?.returnTo ?? 'home';
+    setScanningGame(null);
+    setEngineError(null);
+    if (target === 'play') {
+      setReviewView('home');
+      setActiveTab('play');
+    } else {
+      setReviewView('home');
+    }
+  }, [cleanupAnalyzer, scanningGame]);
 
   const handleSubmitPgn = useCallback(
     (rawPgn: string, side: Side) => {
@@ -211,37 +226,37 @@ export default function App() {
         return;
       }
       setValidationError(null);
-      void runAnalysis(parsed.game, side);
+      void runAnalysis(parsed.game, side, 'home');
     },
     [runAnalysis]
   );
 
   const handleSwitchTab = useCallback(
     (tab: AppTab) => {
-      if (tab === 'play') {
-        // Cancel any active review analysis so two Stockfish workers never compete
+      if (tab === 'play' && reviewView === 'scanning') {
         jobIdRef.current += 1;
         cleanupAnalyzer();
-        activeQueueRef.current = null;
-        setReview((prev) => (prev && prev.isAnalyzing ? { ...prev, isAnalyzing: false } : prev));
+        setScanningGame(null);
+        setEngineError(null);
+        setReviewView('home');
       }
       setActiveTab(tab);
     },
-    [cleanupAnalyzer]
+    [cleanupAnalyzer, reviewView]
   );
 
   const handleRetry = useCallback(() => {
-    if (lastJobRef.current) {
-      void runAnalysis(lastJobRef.current.game, lastJobRef.current.side);
+    if (scanningGame) {
+      void runAnalysis(scanningGame.game, scanningGame.side, scanningGame.returnTo);
     } else {
       setReviewView('home');
     }
-  }, [runAnalysis]);
+  }, [runAnalysis, scanningGame]);
 
   const handleNewReview = useCallback(() => {
     jobIdRef.current += 1;
     cleanupAnalyzer();
-    activeQueueRef.current = null;
+    setScanningGame(null);
     setReview(null);
     setValidationError(null);
     setEngineError(null);
@@ -259,7 +274,7 @@ export default function App() {
         return;
       }
       setValidationError(null);
-      void runAnalysis(parsed.game, side);
+      void runAnalysis(parsed.game, side, 'play');
     },
     [runAnalysis]
   );
@@ -369,13 +384,18 @@ export default function App() {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col">
-        {activeTab === 'play' && (
-          <PlayScreen
-            pieceSet={pieceSet}
-            boardTheme={boardTheme}
-            showCoords={showCoords}
-            onReviewGame={handleReviewPlayedGame}
-          />
+        {(activeTab === 'play' ||
+          (activeTab === 'review' &&
+            reviewView === 'scanning' &&
+            scanningGame?.returnTo === 'play')) && (
+          <div className={activeTab === 'play' ? 'flex-1 flex flex-col' : 'hidden'}>
+            <PlayScreen
+              pieceSet={pieceSet}
+              boardTheme={boardTheme}
+              showCoords={showCoords}
+              onReviewGame={handleReviewPlayedGame}
+            />
+          </div>
         )}
 
         {activeTab === 'review' && reviewView === 'home' && (
@@ -390,6 +410,19 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'review' && reviewView === 'scanning' && scanningGame && (
+          <AnalysisProgressScreen
+            game={scanningGame.game}
+            playerSide={scanningGame.side}
+            openingEco={scanningGame.openingEco}
+            openingName={scanningGame.openingName}
+            progress={scanProgress}
+            engineError={engineError}
+            onCancel={handleCancelAnalysis}
+            onRetry={handleRetry}
+          />
+        )}
+
         {activeTab === 'review' && reviewView === 'workspace' && review && (
           <ReviewWorkspace
             key={reviewSessionId}
@@ -400,10 +433,6 @@ export default function App() {
             showCoords={showCoords}
             showKeyHints={showKeyHints}
             onNewGame={handleNewReview}
-            onPrioritizePly={handlePrioritizePly}
-            onStopAnalysis={handleStopAnalysis}
-            engineError={engineError}
-            onRetryAnalysis={handleRetry}
           />
         )}
       </div>

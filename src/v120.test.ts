@@ -12,9 +12,8 @@ import {
   lookupOpeningByFen,
   parseOpeningsTsv,
 } from './data/openingBook';
-import { AnalysisPriorityQueue } from './analysis/analysisQueue';
 import { parsePgnGame } from './analysis/pgnParser';
-import { buildGameReview, buildProgressiveGameReview } from './analysis/reviewPipeline';
+import { buildGameReview } from './analysis/reviewPipeline';
 import { SAMPLE_GAMES } from './data/sampleGames';
 import { getPiecePreloadUrls } from './data/appearance';
 import {
@@ -40,10 +39,10 @@ function makeMockPositionAnalysis(fen: string, cp: number, bestMove = 'e2e4'): P
   };
 }
 
-test('v1.2.0 version matches package.json and Stockfish 19 Lite assets are bundled', () => {
+test('v1.2.1 version matches package.json and Stockfish 19 Lite assets are bundled', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(APP_VERSION, '1.2.0');
-  assert.equal(pkg.version, '1.2.0');
+  assert.equal(APP_VERSION, '1.2.1');
+  assert.equal(pkg.version, '1.2.1');
 
   assert.ok(fs.existsSync(path.resolve('public/stockfish/stockfish-19-lite-single.js')));
   assert.ok(fs.existsSync(path.resolve('public/stockfish/stockfish-19-lite-single.wasm')));
@@ -126,135 +125,43 @@ test('Bundled Lichess CC0 opening DB matches Italian Game / Giuoco Piano through
   assert.equal(bookByPly.has(12), false, '6... h6 should be analyzed outside the opening book');
 });
 
-test('AnalysisPriorityQueue prioritizes user-clicked ply without duplicating completed work', () => {
-  const q = new AnalysisPriorityQueue(15);
-  assert.equal(q.totalPositions, 16);
-  assert.equal(q.isAllDone(), false);
-
-  assert.equal(q.nextIndex(), 0);
-  q.markCompleted(0);
-  assert.equal(q.nextIndex(), 1);
-  q.markCompleted(1);
-  assert.equal(q.getCompletedMovesCount(), 1);
-
-  const jumped12 = q.prioritizePly(12);
-  assert.deepEqual(jumped12, [11, 12]);
-  assert.equal(q.nextIndex(), 11);
-  q.markCompleted(11);
-
-  const jumped6 = q.prioritizePly(6);
-  assert.deepEqual(jumped6, [5, 6]);
-  assert.equal(q.nextIndex(), 5);
-  q.markCompleted(5);
-  assert.equal(q.nextIndex(), 6);
-  q.markCompleted(6);
-  assert.equal(q.isPlyReady(6), true);
-
-  assert.equal(q.nextIndex(), 2);
-
-  assert.deepEqual(q.prioritizePly(12), [12]);
-  assert.equal(q.nextIndex(), 12);
-  q.markCompleted(12);
-  assert.equal(q.isPlyReady(12), true);
-
-  const seen = new Set<number>([0, 1, 5, 6, 11, 12]);
-  let next = q.nextIndex();
-  while (next !== null) {
-    assert.equal(seen.has(next), false, `Position ${next} should not repeat`);
-    seen.add(next);
-    q.markCompleted(next);
-    next = q.nextIndex();
-  }
-
-  assert.equal(seen.size, 16);
-  assert.equal(q.isAllDone(), true);
-  assert.equal(q.getCompletedPositionsCount(), 16);
-  assert.equal(q.getCompletedMovesCount(), 15);
-});
-
-test('buildProgressiveGameReview supports 0ms initial snapshot, priority islands, and full finalization', () => {
-  const parsed = parsePgnGame(SAMPLE_GAMES[0].pgn);
+test('upfront buildGameReview produces complete 100%-graded review with opening ECO, badges, and accuracy', () => {
+  const parsed = parsePgnGame(SAMPLE_GAMES[2].pgn);
   assert.equal(parsed.ok, true);
   if (!parsed.ok) return;
 
   const game = parsed.game;
-  const totalPlies = game.plies.length;
-  const emptyPositions: Array<PositionAnalysis | null> = new Array(totalPlies + 1).fill(null);
-
-  const initialReview = buildProgressiveGameReview(
-    game,
-    emptyPositions,
-    'w',
-    12,
-    'stockfish-19-lite',
-    true
-  );
-  assert.equal(initialReview.isAnalyzing, true);
-  assert.equal(initialReview.isInitialAnalyzed, false);
-  assert.equal(initialReview.analyzedMovesCount, 0);
-  assert.equal(initialReview.totalMovesCount, totalPlies);
-  assert.equal(initialReview.moves.length, totalPlies);
-  assert.ok(initialReview.openingName && initialReview.openingName.includes('Italian Game'));
-  assert.equal(
-    Object.values(initialReview.whiteBadges).reduce((a, b) => a + b, 0),
-    0
-  );
-  assert.equal(
-    Object.values(initialReview.blackBadges).reduce((a, b) => a + b, 0),
-    0
-  );
-  assert.ok(initialReview.moves.every((m) => m.isAnalyzed === false));
-
-  const partialPositions = [...emptyPositions];
-  partialPositions[0] = makeMockPositionAnalysis(game.initialFen, 25, game.plies[0].uci);
-  partialPositions[1] = makeMockPositionAnalysis(game.plies[0].fenAfter, -20, game.plies[1].uci);
-  partialPositions[2] = makeMockPositionAnalysis(game.plies[1].fenAfter, 22, game.plies[2].uci);
-  partialPositions[11] = makeMockPositionAnalysis(game.plies[10].fenAfter, 10, game.plies[11].uci);
-  partialPositions[12] = makeMockPositionAnalysis(game.plies[11].fenAfter, -15, game.plies[12].uci);
-
-  const partialReview = buildProgressiveGameReview(
-    game,
-    partialPositions,
-    'w',
-    12,
-    'stockfish-19-lite',
-    true
-  );
-  assert.equal(partialReview.isInitialAnalyzed, true);
-  assert.equal(partialReview.analyzedMovesCount, 3);
-  assert.equal(partialReview.moves[0].isAnalyzed, true);
-  assert.equal(partialReview.moves[1].isAnalyzed, true);
-  assert.equal(partialReview.moves[2].isAnalyzed, false);
-  assert.equal(partialReview.moves[11].isAnalyzed, true);
-  assert.ok(partialReview.whiteAccuracy > 0);
-  assert.ok(partialReview.blackAccuracy > 0);
-
   const fullPositions: PositionAnalysis[] = [
     makeMockPositionAnalysis(game.initialFen, 20, game.plies[0].uci),
     ...game.plies.map((p, idx) =>
       makeMockPositionAnalysis(
         p.fenAfter,
-        p.side === 'w' ? -20 : 20,
+        p.side === 'w' ? -15 : 15,
         game.plies[idx + 1]?.uci ?? 'e2e4'
       )
     ),
   ];
 
-  const progressiveDone = buildProgressiveGameReview(
-    game,
-    fullPositions,
-    'w',
-    12,
-    'stockfish-19-lite',
-    false
-  );
-  const directDone = buildGameReview(game, fullPositions, 'w', 12, 'stockfish-19-lite');
+  // Make 13... Rxf3 match PV[0] with sound evaluation so it builds cleanly
+  fullPositions[25] = makeMockPositionAnalysis(game.plies[24].fenAfter, 0, 'f6f3');
+  fullPositions[26] = makeMockPositionAnalysis(game.plies[25].fenAfter, -25, 'd3f3');
 
-  assert.equal(progressiveDone.isAnalyzing, false);
-  assert.equal(progressiveDone.analyzedMovesCount, totalPlies);
-  assert.equal(progressiveDone.whiteAccuracy, directDone.whiteAccuracy);
-  assert.equal(progressiveDone.blackAccuracy, directDone.blackAccuracy);
-  assert.ok(progressiveDone.moves.every((m) => m.isAnalyzed === true));
+  const review = buildGameReview(game, fullPositions, 'b', 12, 'stockfish-19-lite');
+  assert.equal(review.moves.length, 50);
+  assert.ok(review.openingName && review.openingName.includes('Sicilian Defense'));
+  assert.ok(review.openingEco && review.openingEco.startsWith('B'));
+  assert.equal(review.moves[25].san, 'Rxf3');
+  assert.equal(review.moves[25].grade, 'brilliant');
+  assert.ok(review.whiteAccuracy >= 0 && review.whiteAccuracy <= 100);
+  assert.ok(review.blackAccuracy >= 0 && review.blackAccuracy <= 100);
+  assert.equal(
+    Object.values(review.whiteBadges).reduce((a, b) => a + b, 0),
+    25
+  );
+  assert.equal(
+    Object.values(review.blackBadges).reduce((a, b) => a + b, 0),
+    25
+  );
 });
 
 test('getPiecePreloadUrls returns 72 deduplicated SVG URLs prioritizing active set and drawer previews', () => {

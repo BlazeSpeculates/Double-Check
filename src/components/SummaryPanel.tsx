@@ -22,7 +22,6 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = React.memo(({
 }) => {
   const whiteName = review.game.headers.White || 'White';
   const blackName = review.game.headers.Black || 'Black';
-  const hasAnyAnalyzed = !review.isAnalyzing || (review.analyzedMovesCount ?? 0) > 0;
 
   return (
     <div className="space-y-4">
@@ -46,7 +45,7 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = React.memo(({
               className="font-mono tabular-nums text-xl font-semibold text-[#f5f2eb]"
               data-testid="white-accuracy"
             >
-              {hasAnyAnalyzed ? `${review.whiteAccuracy}%` : '—'}
+              {review.whiteAccuracy}%
             </div>
             <div className="text-[10px] text-[#8d887f]">Accuracy</div>
           </div>
@@ -70,7 +69,7 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = React.memo(({
               className="font-mono tabular-nums text-xl font-semibold text-[#f5f2eb]"
               data-testid="black-accuracy"
             >
-              {hasAnyAnalyzed ? `${review.blackAccuracy}%` : '—'}
+              {review.blackAccuracy}%
             </div>
             <div className="text-[10px] text-[#8d887f]">Accuracy</div>
           </div>
@@ -80,7 +79,6 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = React.memo(({
       {/* Clickable tug-of-war Eval Graph */}
       <EvalGraph
         initialWhiteWinPct={review.initialWhiteWinPct}
-        isInitialAnalyzed={review.isInitialAnalyzed}
         moves={review.moves}
         currentPly={currentPly}
         onSelectPly={onSelectPly}

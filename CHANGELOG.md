@@ -4,6 +4,17 @@ All notable changes to **Double Check ++** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-21
+
+### Changed
+- **Upfront Full-Game Stockfish Scan (`src/App.tsx`, `src/components/AnalysisProgressScreen.tsx`, `src/engine/stockfishWorker.ts`):** Switched Review back from incremental background streaming to a clean, full-game Stockfish 19 Lite upfront scan (`MultiPV = 2`, `depth 12`, balanced `500ms` move-time cap so typical games finish in ~10–25 seconds).
+- **Calm Scanning Progress Screen (`src/components/AnalysisProgressScreen.tsx`):** Opening a PGN from Home, picking a Sample Game, or clicking **Review This Game →** after Play now shows a clean scanning card with matchup players, detected Lichess CC0 ECO/opening name, live progress bar + `Analyzing move X of Y...` counter, and a **Cancel** button that safely terminates the Stockfish worker and returns cleanly to Home or Play.
+- **Complete Review From Frame One (`src/analysis/reviewPipeline.ts`, `src/components/ReviewWorkspace.tsx`, `src/components/EvalGraph.tsx`, `src/components/MoveList.tsx`, `src/components/CoachCard.tsx`):** The Review workspace now opens only once 100% of positions are analyzed, ensuring Accuracy %, the complete Evaluation Graph, all 9 flat 2D move badges, **Next Key**, Coach Cards, and **3-Try Rescue** prompts are complete immediately upon mount.
+- **Version Bump:** Updated `package.json`, `src/version.ts`, footer version pill, `README.md`, and unit tests to **`v1.2.1`**.
+
+### Removed
+- Removed progressive priority-queue streaming (`src/analysis/analysisQueue.ts`, `analyzeGameProgressive`, `buildProgressiveGameReview`, and `"Analyzing this move..."` placeholders) while keeping all v1.2.0 board sharpness, native wheel navigation, Chessground v10.5.0, Play vs. Computer (8 levels), and 3,865 CC0 openings intact.
+
 ## [1.2.0] - 2026-12-21
 
 ### Added
