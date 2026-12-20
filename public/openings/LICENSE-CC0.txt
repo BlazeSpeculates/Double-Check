@@ -1,0 +1,3 @@
+Lichess Chess Openings Dataset (a.tsv - e.tsv)
+Source: https://github.com/lichess-org/chess-openings
+License: CC0 1.0 Universal (Public Domain Dedication)

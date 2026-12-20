@@ -7,8 +7,8 @@ import { getGameOpeningName } from './openingBook';
 import { detectFork, detectPinOrSkewer } from '../tactics/motifs';
 import { isPieceEnPriseAfterMove } from '../tactics/see';
 
-test('both built-in sample PGNs parse cleanly and collectively cover required motifs', () => {
-  assert.equal(SAMPLE_GAMES.length, 2);
+test('all 3 built-in sample PGNs parse cleanly and collectively cover required motifs', () => {
+  assert.equal(SAMPLE_GAMES.length, 3);
 
   let foundBook = false;
   let foundPin = false;
@@ -63,6 +63,40 @@ test('FORK_DEMO_PGN also parses and triggers Nxf7 fork', () => {
   assert.ok(nxf7);
   const fork = detectFork(nxf7.fenAfter, nxf7.to, nxf7.side, nxf7.san);
   assert.equal(fork?.type, 'fork');
+});
+
+test('WCC 2026 Game 6 preview move sequence reaches legal 13... Rxf3 from f6 to f3', () => {
+  const chess = new Chess();
+  const moves = [
+    'e4', 'c5', 'Nf3', 'g6', 'd4', 'cxd4', 'Qxd4', 'Nf6',
+    'e5', 'Nc6', 'Qa4', 'Nd5', 'Bd2', 'Bg7', 'Nc3', 'Nb6',
+    'Qf4', 'O-O', 'O-O-O', 'f6', 'exf6', 'Rxf6', 'Qg3', 'd5',
+    'Be3', 'Rxf3',
+  ];
+  let last: { san: string; from: string; to: string; color: string } | null = null;
+  for (const m of moves) {
+    last = chess.move(m);
+  }
+  assert.ok(last);
+  assert.equal(last.color, 'b');
+  assert.equal(last.san, 'Rxf3');
+  assert.equal(last.from, 'f6');
+  assert.equal(last.to, 'f3');
+
+  const wccSample = SAMPLE_GAMES.find((s) => s.id === 'wcc-2026-game-6');
+  assert.ok(wccSample);
+  assert.equal(wccSample.title, 'WCC 2026: Gukesh vs. Sindarov');
+  assert.equal(wccSample.subtitle, 'Black · 25 moves · Sicilian Defense');
+  assert.equal(wccSample.playerSide, 'b');
+  const parsedWcc = parsePgnGame(wccSample.pgn);
+  assert.equal(parsedWcc.ok, true);
+  if (parsedWcc.ok) {
+    assert.equal(parsedWcc.game.plies.length, 50);
+    const ply26 = parsedWcc.game.plies[25];
+    assert.equal(ply26.san, 'Rxf3');
+    assert.equal(ply26.from, 'f6');
+    assert.equal(ply26.to, 'f3');
+  }
 });
 
 test('invalid and empty PGN inputs return clear user-facing errors', () => {

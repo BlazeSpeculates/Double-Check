@@ -1,13 +1,14 @@
+import { Chess, type Square } from 'chess.js';
 import type { EvalScore, GradeCounts, MoveGrade, PVLine, Side } from '../types';
 import { compareScores, moveAccuracyFromDelta, scoreForSide, scoreGapCp } from './winChance';
-import { computeMoveSEE } from '../tactics/see';
+import { computeMoveSEE, isPieceEnPriseAfterMove } from '../tactics/see';
 
 export interface GradeMeta {
   grade: MoveGrade;
   label: string;
   symbol: string;
-  color: string; // solid badge / accent hex
-  ink: string; // high-contrast glyph/text color inside solid circular badge
+  color: string; // flat 2D solid badge hex
+  ink: string; // crisp centered white icon/glyph inside flat 2D circular badge
   bg: string; // subtle tint background
   isKeyMoment: boolean;
   isRescueCandidate: boolean;
@@ -18,7 +19,6 @@ export const GRADE_ORDER: MoveGrade[] = [
   'brilliant',
   'great',
   'best',
-  'excellent',
   'good',
   'book',
   'inaccuracy',
@@ -32,20 +32,20 @@ export const GRADE_META: Record<MoveGrade, GradeMeta> = {
     grade: 'brilliant',
     label: 'Brilliant',
     symbol: '!!',
-    color: '#1baca6',
+    color: '#26c2a3',
     ink: '#ffffff',
-    bg: 'rgba(27, 172, 166, 0.16)',
+    bg: 'rgba(38, 194, 163, 0.16)',
     isKeyMoment: true,
     isRescueCandidate: false,
-    description: 'A strong piece sacrifice that matches the top engine move.',
+    description: 'A sound piece sacrifice that is best or nearly best (not already winning by over +6).',
   },
   great: {
     grade: 'great',
     label: 'Great',
     symbol: '!',
-    color: '#5c8bb0',
+    color: '#6c9bc2',
     ink: '#ffffff',
-    bg: 'rgba(92, 139, 176, 0.18)',
+    bg: 'rgba(108, 155, 194, 0.18)',
     isKeyMoment: true,
     isRescueCandidate: false,
     description: 'The only move that preserves or wins the position.',
@@ -54,52 +54,41 @@ export const GRADE_META: Record<MoveGrade, GradeMeta> = {
     grade: 'best',
     label: 'Best',
     symbol: '★',
-    color: '#96bc4b',
-    ink: '#172009',
-    bg: 'rgba(150, 188, 75, 0.16)',
-    isKeyMoment: false,
-    isRescueCandidate: false,
-    description: "Matches Stockfish's top choice.",
-  },
-  excellent: {
-    grade: 'excellent',
-    label: 'Excellent',
-    symbol: '✓',
     color: '#81b64c',
-    ink: '#142009',
-    bg: 'rgba(129, 182, 76, 0.15)',
+    ink: '#ffffff',
+    bg: 'rgba(129, 182, 76, 0.16)',
     isKeyMoment: false,
     isRescueCandidate: false,
-    description: 'Win-chance loss up to 2%.',
+    description: "Matches Stockfish's top choice (or the sole legal move).",
   },
   good: {
     grade: 'good',
     label: 'Good',
-    symbol: '•',
+    symbol: '✓',
     color: '#95b776',
-    ink: '#16200d',
+    ink: '#ffffff',
     bg: 'rgba(149, 183, 118, 0.15)',
     isKeyMoment: false,
     isRescueCandidate: false,
-    description: 'Win-chance loss between 2% and 5%.',
+    description: 'Solid move with win-chance loss up to 5%.',
   },
   book: {
     grade: 'book',
     label: 'Book',
     symbol: 'BK',
-    color: '#a88865',
+    color: '#c49e74',
     ink: '#ffffff',
-    bg: 'rgba(168, 136, 101, 0.16)',
+    bg: 'rgba(196, 158, 116, 0.16)',
     isKeyMoment: false,
     isRescueCandidate: false,
-    description: 'Known opening theory from the built-in book.',
+    description: 'Known opening theory from the built-in Lichess CC0 book.',
   },
   inaccuracy: {
     grade: 'inaccuracy',
     label: 'Inaccuracy',
     symbol: '?!',
     color: '#f7c631',
-    ink: '#1d1605',
+    ink: '#1f1c18',
     bg: 'rgba(247, 198, 49, 0.16)',
     isKeyMoment: true,
     isRescueCandidate: false,
@@ -109,9 +98,9 @@ export const GRADE_META: Record<MoveGrade, GradeMeta> = {
     grade: 'mistake',
     label: 'Mistake',
     symbol: '?',
-    color: '#e58f2a',
-    ink: '#1f1203',
-    bg: 'rgba(229, 143, 42, 0.16)',
+    color: '#ffa459',
+    ink: '#ffffff',
+    bg: 'rgba(255, 164, 89, 0.16)',
     isKeyMoment: true,
     isRescueCandidate: true,
     description: 'Win-chance loss between 10% and 20%.',
@@ -121,7 +110,7 @@ export const GRADE_META: Record<MoveGrade, GradeMeta> = {
     label: 'Miss',
     symbol: '×',
     color: '#ff7769',
-    ink: '#290a07',
+    ink: '#ffffff',
     bg: 'rgba(255, 119, 105, 0.16)',
     isKeyMoment: true,
     isRescueCandidate: true,
@@ -131,9 +120,9 @@ export const GRADE_META: Record<MoveGrade, GradeMeta> = {
     grade: 'blunder',
     label: 'Blunder',
     symbol: '??',
-    color: '#ca3431',
+    color: '#fa412d',
     ink: '#ffffff',
-    bg: 'rgba(202, 52, 49, 0.18)',
+    bg: 'rgba(250, 65, 45, 0.18)',
     isKeyMoment: true,
     isRescueCandidate: true,
     description: 'Win-chance loss over 20% or allowed a forced checkmate.',
@@ -157,6 +146,18 @@ export interface ClassifyMoveInput {
   pvBefore: PVLine[]; // Sorted by multipv (0 = best, 1 = second best)
   /** Opponent's previous move delta (used to recognize a "Miss" when opponent left a winning chance) */
   prevMoveDeltaWinPct?: number;
+}
+
+/**
+ * Checks whether the position before the move has only a single legal move.
+ */
+export function isSingleLegalMove(fenBefore: string): boolean {
+  try {
+    const chess = new Chess(fenBefore);
+    return chess.moves().length === 1;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -188,7 +189,6 @@ export function isOnlyWinningMove(side: Side, pvBefore: PVLine[]): boolean {
   const cpGap = scoreGapCp(pv0, pv1);
   if (cpGap >= 200) return true;
 
-  // Also check win-chance gap >= 20%
   const w0 =
     typeof pv0.mate === 'number'
       ? pv0.mate > 0
@@ -209,31 +209,131 @@ export function isOnlyWinningMove(side: Side, pvBefore: PVLine[]): boolean {
 }
 
 /**
- * Checks whether a move qualifies as a Brilliant sacrifice:
- * 1. Initial move sacrifices material (SEE < 0, at least ~a full pawn / piece)
- * 2. Matches the top engine move (PV[0])
- * 3. Position remains strong/winning (>= +200cp or forced mate for mover)
+ * Flips side-to-move on a FEN (clearing en passant) to test whether a friendly piece was
+ * already hanging to a positive opponent capture before the current move was played.
  */
-export function isBrilliantSacrifice(input: ClassifyMoveInput): boolean {
+function flipFenTurn(fen: string): string | null {
+  const parts = fen.split(' ');
+  if (parts.length < 4) return null;
+  parts[1] = parts[1] === 'w' ? 'b' : 'w';
+  parts[3] = '-';
+  return parts.join(' ');
+}
+
+/**
+ * Checks whether the played move leaves any friendly non-pawn piece (N/B/R/Q)
+ * newly hanging or underdefended for a positive opponent capture (apparent sacrifice).
+ */
+function leavesPieceNewlyHanging(input: ClassifyMoveInput): boolean {
+  let fenAfter: string;
+  let moverColor: 'w' | 'b';
+  try {
+    const sim = new Chess(input.fenBefore);
+    const mv = sim.move({
+      from: input.from as Square,
+      to: input.to as Square,
+      promotion: input.promotion as 'q' | 'r' | 'b' | 'n' | undefined,
+    });
+    if (!mv) return false;
+    // Checkmate leaves no opponent capture
+    if (sim.isCheckmate()) return false;
+    moverColor = mv.color;
+    fenAfter = sim.fen();
+  } catch {
+    return false;
+  }
+
+  let flippedBefore: string | null = null;
+  const candidateFlipped = flipFenTurn(input.fenBefore);
+  if (candidateFlipped) {
+    try {
+      // Confirm chess.js accepts the flipped FEN (e.g. mover's opponent is not already in check)
+      new Chess(candidateFlipped);
+      flippedBefore = candidateFlipped;
+    } catch {
+      flippedBefore = null;
+    }
+  }
+
+  const afterBoard = new Chess(fenAfter);
+  const board = afterBoard.board();
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const piece = board[r][f];
+      if (!piece || piece.color !== moverColor) continue;
+      // Non-pawn, non-king pieces only
+      if (piece.type === 'p' || piece.type === 'k') continue;
+
+      const sq = piece.square;
+      // The moved piece on `input.to` is already evaluated accurately via `computeMoveSEE <= -90`,
+      // which subtracts any captured material on `input.to` and rejects equal 1-for-1 trades (SEE === 0).
+      if (sq === input.to) continue;
+
+      const afterHang = isPieceEnPriseAfterMove(fenAfter, sq);
+      if (!afterHang.hanging || afterHang.bestGainCp < 90) continue;
+
+      // Verify this other piece was NOT already hanging before this move
+      if (flippedBefore) {
+        const beforeHang = isPieceEnPriseAfterMove(flippedBefore, sq);
+        if (!beforeHang.hanging || beforeHang.bestGainCp < 90) {
+          return true;
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Checks whether a move qualifies as a Brilliant (!!) sacrifice:
+ * 1. Best or nearly best: played move matches PV[0] OR win-chance drop <= 2%
+ * 2. Real or apparent non-pawn piece sacrifice:
+ *    - Direct sacrifice: moved piece is non-pawn AND SEE < 0 (<= -90cp), OR
+ *    - Apparent sacrifice: leaves a friendly non-pawn piece (N/B/R/Q) newly hanging/underdefended
+ *      for a positive opponent capture
+ * 3. Position stays sound: eval_after >= -50cp OR win chance >= 45% (or forced mate / checkmate)
+ * 4. Not already completely winning: eval_before <= +600cp AND not already forced mate for mover
+ */
+export function isBrilliantSacrifice(input: ClassifyMoveInput, deltaWinPct?: number): boolean {
+  const drop = deltaWinPct ?? Math.max(0, input.winPctBefore - input.winPctAfter);
   const isTopMove = input.bestMoveUci !== null && input.uci === input.bestMoveUci;
-  if (!isTopMove && !input.isCheckmate) return false;
+  if (!isTopMove && drop > 2 && !input.isCheckmate) return false;
 
-  const see = computeMoveSEE(input.fenBefore, input.from, input.to, input.promotion);
-  if (see >= -90) return false; // Not actually sacrificing material
+  // Reject if already completely winning (> +600cp or already forced mate before move)
+  const beforeForMover = scoreForSide(input.evalBeforeWhite, input.side);
+  if (typeof beforeForMover.mate === 'number' && beforeForMover.mate > 0) return false;
+  if (typeof beforeForMover.cp === 'number' && beforeForMover.cp > 600) return false;
 
-  if (input.isCheckmate) return true;
+  // Position must stay sound after the sacrifice (eval_after >= -50cp or win chance >= 45%)
   const afterForMover = scoreForSide(input.evalAfterWhite, input.side);
-  if (typeof afterForMover.mate === 'number' && afterForMover.mate > 0) return true;
-  return (afterForMover.cp ?? -9999) >= 200;
+  const hasMateAfter =
+    input.isCheckmate || (typeof afterForMover.mate === 'number' && afterForMover.mate > 0);
+  const isSoundAfter =
+    hasMateAfter ||
+    (typeof afterForMover.cp === 'number' && afterForMover.cp >= -50) ||
+    input.winPctAfter >= 45;
+  if (!isSoundAfter) return false;
+
+  // Must be a real OR apparent non-pawn piece sacrifice
+  let isDirectNonPawnSac = false;
+  try {
+    const sim = new Chess(input.fenBefore);
+    const mover = sim.get(input.from as Square);
+    if (mover && mover.type !== 'p') {
+      const see = computeMoveSEE(input.fenBefore, input.from, input.to, input.promotion);
+      isDirectNonPawnSac = see <= -90;
+    }
+  } catch {
+    isDirectNonPawnSac = false;
+  }
+
+  if (isDirectNonPawnSac) return true;
+  return leavesPieceNewlyHanging(input);
 }
 
 /**
  * Checks whether the player failed to seize a winning opportunity left by the opponent (Miss).
- * Triggered when:
- * - Before this move, mover had a winning tactical/material chance (>= +150cp or forced mate)
- * - Mover did NOT play the winning move, dropping >= 10% win chance OR dropping below +150cp
- * - AND either the opponent's previous move swung the game significantly (left the chance)
- *   OR the mover missed a forced mate.
  */
 export function isMissedOpportunity(input: ClassifyMoveInput, deltaWinPct: number): boolean {
   if (deltaWinPct <= 5) return false;
@@ -249,9 +349,12 @@ export function isMissedOpportunity(input: ClassifyMoveInput, deltaWinPct: numbe
   const prevSwungToUs = (input.prevMoveDeltaWinPct ?? 0) >= 8;
 
   if (hadWinningChance && prevSwungToUs && deltaWinPct >= 8) {
-    // Wait: if the move itself dropped > 20% AND walked into a losing position (< -150cp), classify as blunder;
-    // otherwise if player simply missed a tactical win while staying equal/better (or opponent gave a gift), call it Miss!
-    const afterCp = typeof afterForMover.mate === 'number' ? (afterForMover.mate > 0 ? 2000 : -2000) : afterForMover.cp ?? 0;
+    const afterCp =
+      typeof afterForMover.mate === 'number'
+        ? afterForMover.mate > 0
+          ? 2000
+          : -2000
+        : afterForMover.cp ?? 0;
     if (afterCp >= -120) {
       return true;
     }
@@ -260,7 +363,8 @@ export function isMissedOpportunity(input: ClassifyMoveInput, deltaWinPct: numbe
 }
 
 /**
- * Deterministic move-grade classifier implementing all 10 grades from DoubleCheckSpec.
+ * Deterministic 9-grade classifier:
+ * Brilliant, Great, Best, Good, Book, Inaccuracy, Mistake, Miss, Blunder.
  */
 export function classifyMove(input: ClassifyMoveInput): {
   grade: MoveGrade;
@@ -269,13 +373,18 @@ export function classifyMove(input: ClassifyMoveInput): {
   const rawDelta = input.winPctBefore - input.winPctAfter;
   const deltaWinPct = Math.max(0, rawDelta);
 
-  // Check Brilliant / Great / Book / Best first
+  // Known opening book theory
   if (input.isBookMove) {
     return { grade: 'book', deltaWinPct: 0 };
   }
 
-  // Delivering checkmate is always Best (or Brilliant if it's a sacrifice!)
-  if (isBrilliantSacrifice(input)) {
+  // Single-legal-move positions: classify cleanly as Best and never penalize Accuracy %
+  if (isSingleLegalMove(input.fenBefore)) {
+    return { grade: 'best', deltaWinPct: 0 };
+  }
+
+  // Brilliant sacrifice (top move or <= 2% drop + sound real/apparent non-pawn sac + not already winning)
+  if (isBrilliantSacrifice(input, deltaWinPct)) {
     return { grade: 'brilliant', deltaWinPct };
   }
 
@@ -289,7 +398,9 @@ export function classifyMove(input: ClassifyMoveInput): {
   }
 
   // Walks into a forced mate => always Blunder
-  if (walksIntoForcedMate(input.side, input.evalBeforeWhite, input.evalAfterWhite, input.isCheckmate)) {
+  if (
+    walksIntoForcedMate(input.side, input.evalBeforeWhite, input.evalAfterWhite, input.isCheckmate)
+  ) {
     return { grade: 'blunder', deltaWinPct };
   }
 
@@ -298,8 +409,7 @@ export function classifyMove(input: ClassifyMoveInput): {
     return { grade: 'miss', deltaWinPct };
   }
 
-  // Pure win-chance drop thresholds
-  if (deltaWinPct <= 2) return { grade: 'excellent', deltaWinPct };
+  // Pure win-chance drop thresholds (Good absorbs <= 5%)
   if (deltaWinPct <= 5) return { grade: 'good', deltaWinPct };
   if (deltaWinPct <= 10) return { grade: 'inaccuracy', deltaWinPct };
   if (deltaWinPct <= 20) return { grade: 'mistake', deltaWinPct };
@@ -311,7 +421,6 @@ export function createEmptyGradeCounts(): GradeCounts {
     brilliant: 0,
     great: 0,
     best: 0,
-    excellent: 0,
     good: 0,
     book: 0,
     inaccuracy: 0,

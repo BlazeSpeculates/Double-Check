@@ -6,7 +6,6 @@ export type MoveGrade =
   | 'brilliant'
   | 'great'
   | 'best'
-  | 'excellent'
   | 'good'
   | 'book'
   | 'inaccuracy'
@@ -32,7 +31,6 @@ export type MotifType =
   | 'repeated_opening_piece'
   | 'book'
   | 'best'
-  | 'excellent'
   | 'good'
   | 'fallback';
 
@@ -162,6 +160,8 @@ export interface AnalyzedMove extends ParsedPly {
     uciMoves: string[];
     sanMoves: string[];
   } | null;
+  /** False while progressive background scan has not yet completed both fenBefore & fenAfter */
+  isAnalyzed?: boolean;
 }
 
 export type GradeCounts = Record<MoveGrade, number>;
@@ -177,8 +177,13 @@ export interface GameReview {
   whiteBadges: GradeCounts;
   blackBadges: GradeCounts;
   openingName: string | null;
+  openingEco: string | null;
   analysisDepth: number;
-  engineSource: 'stockfish-wasm' | 'stockfish-js';
+  engineSource: 'stockfish-19-lite' | 'stockfish-wasm' | 'stockfish-js';
+  isAnalyzing?: boolean;
+  isInitialAnalyzed?: boolean;
+  analyzedMovesCount?: number;
+  totalMovesCount?: number;
 }
 
 export type RescueStatus = 'prompt' | 'trying' | 'solved' | 'revealed';

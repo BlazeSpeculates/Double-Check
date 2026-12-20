@@ -14,7 +14,7 @@ interface AdvantageBarProps {
 /**
  * Clean tug-of-war evaluation bar displayed beside the chessboard.
  */
-export const AdvantageBar: React.FC<AdvantageBarProps> = ({
+export const AdvantageBar: React.FC<AdvantageBarProps> = React.memo(({
   whiteWinPct,
   evalScore,
   checkmateWinner = null,
@@ -78,4 +78,5 @@ export const AdvantageBar: React.FC<AdvantageBarProps> = ({
       </span>
     </div>
   );
-};
+});
+

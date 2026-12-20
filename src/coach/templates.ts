@@ -18,7 +18,6 @@ export function isPositiveGrade(grade: MoveGrade): boolean {
     grade === 'brilliant' ||
     grade === 'great' ||
     grade === 'best' ||
-    grade === 'excellent' ||
     grade === 'good' ||
     grade === 'book'
   );
@@ -71,36 +70,6 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
           { headline: 'Best move', body: `Best move. Keeps maximum pressure.` },
           { headline: 'Best move', body: `${p.playedMove} matches the top engine choice.` },
           { headline: 'Best move', body: `Strongest continuation with ${p.playedMove}.` },
-        ],
-        moveNum
-      ),
-  },
-
-  excellent: {
-    warm: (p, _g, moveNum) =>
-      pickVariant(
-        [
-          {
-            headline: 'Really nice choice',
-            body: `${p.playedMove} is nearly just as strong as the top engine move${p.bestMove ? ` (${p.bestMove})` : ''}.`,
-          },
-          {
-            headline: 'Very sharp',
-            body: `Great feel for the position—${p.playedMove} stays right in step with the best plan.`,
-          },
-          {
-            headline: 'Smooth move',
-            body: `Hard to argue with ${p.playedMove}. Virtually no advantage slipped away.`,
-          },
-        ],
-        moveNum
-      ),
-    direct: (p, _g, moveNum) =>
-      pickVariant(
-        [
-          { headline: 'Excellent', body: `Virtually equal to the best move.` },
-          { headline: 'Excellent', body: `${p.playedMove} loses almost nothing.` },
-          { headline: 'Excellent', body: `Strong alternative${p.bestMove ? ` to ${p.bestMove}` : ''}.` },
         ],
         moveNum
       ),

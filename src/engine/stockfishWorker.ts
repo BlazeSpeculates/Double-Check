@@ -9,6 +9,15 @@ import type {
   Side,
 } from '../types';
 import { normalizeScoreToWhite } from '../analysis/winChance';
+import { AnalysisPriorityQueue } from '../analysis/analysisQueue';
+import {
+  chooseBotMove,
+  computeBotDelayMs,
+  type BotCandidate,
+  type BotLevelConfig,
+} from './botLevels';
+
+export type StockfishSource = 'stockfish-19-lite' | 'stockfish-wasm' | 'stockfish-js';
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   depth: 12,
@@ -107,17 +116,19 @@ export function parseUciInfoLine(line: string, sideToMove: Side): ParsedInfoLine
  */
 export class StockfishAnalyzer {
   private worker: Worker | null = null;
-  private source: 'stockfish-wasm' | 'stockfish-js' = 'stockfish-wasm';
+  private source: StockfishSource = 'stockfish-19-lite';
   private cancelled = false;
   private currentListener: ((line: string) => void) | null = null;
+  private activeMultiPv = 2;
+  private activeSkillLevel = 20;
 
-  get engineSource(): 'stockfish-wasm' | 'stockfish-js' {
+  get engineSource(): StockfishSource {
     return this.source;
   }
 
   private async trySpawnWorker(
     scriptUrl: string,
-    sourceLabel: 'stockfish-wasm' | 'stockfish-js',
+    sourceLabel: StockfishSource,
     config: EngineConfig
   ): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -147,12 +158,15 @@ export class StockfishAnalyzer {
         if (!settled && text.includes('uciok')) {
           worker.postMessage(`setoption name MultiPV value ${config.multipv}`);
           worker.postMessage('setoption name Hash value 32');
+          worker.postMessage('setoption name Skill Level value 20');
           worker.postMessage('isready');
         } else if (!settled && text.includes('readyok')) {
           settled = true;
           window.clearTimeout(timeoutId);
           this.worker = worker;
           this.source = sourceLabel;
+          this.activeMultiPv = config.multipv;
+          this.activeSkillLevel = 20;
           resolve();
         }
       };
@@ -182,6 +196,13 @@ export class StockfishAnalyzer {
 
     const canUseWasm = typeof WebAssembly === 'object' && typeof WebAssembly.instantiate === 'function';
     if (canUseWasm) {
+      // 1) Try Stockfish 19 Lite single-threaded WASM (zero SharedArrayBuffer / COOP / COEP needed)
+      try {
+        await this.trySpawnWorker('/stockfish/stockfish-19-lite-single.js', 'stockfish-19-lite', config);
+        return;
+      } catch {
+        // Fall back safely to Stockfish 10 WASM
+      }
       try {
         await this.trySpawnWorker('/stockfish/stockfish.wasm.js', 'stockfish-wasm', config);
         return;
@@ -195,9 +216,149 @@ export class StockfishAnalyzer {
     } catch (err) {
       const detail = err instanceof Error ? err.message : 'unknown worker error';
       throw new Error(
-        `Could not start the Stockfish engine (${detail}). Make sure /stockfish/stockfish.wasm.js and stockfish.wasm are served correctly and reload the page.`
+        `Could not start the Stockfish engine (${detail}). Make sure /stockfish/ assets are served correctly and reload the page.`
       );
     }
+  }
+
+  private async ensureOptions(multipv: number, skillLevel: number): Promise<void> {
+    const w = this.worker;
+    if (!w) return;
+    let changed = false;
+    if (this.activeMultiPv !== multipv) {
+      w.postMessage(`setoption name MultiPV value ${multipv}`);
+      this.activeMultiPv = multipv;
+      changed = true;
+    }
+    if (this.activeSkillLevel !== skillLevel) {
+      w.postMessage(`setoption name Skill Level value ${skillLevel}`);
+      this.activeSkillLevel = skillLevel;
+      changed = true;
+    }
+    if (!changed) return;
+    await new Promise<void>((resolve) => {
+      const timeout = window.setTimeout(() => {
+        w.removeEventListener('message', onReady);
+        resolve();
+      }, 1500);
+      const onReady = (e: MessageEvent) => {
+        const text = typeof e.data === 'string' ? e.data : String(e.data ?? '');
+        if (text.includes('readyok')) {
+          window.clearTimeout(timeout);
+          w.removeEventListener('message', onReady);
+          resolve();
+        }
+      };
+      w.addEventListener('message', onReady);
+      w.postMessage('isready');
+    });
+  }
+
+  /**
+   * Computes a computer reply for Play vs. Computer according to the 8-level ladder.
+   * Applies natural thinking delay on fast low levels and cancels cleanly on takeback/tab switch.
+   */
+  async findBotMove(fen: string, levelConfig: BotLevelConfig): Promise<string | null> {
+    this.cancelled = false;
+    const startTime = Date.now();
+    const board = new Chess(fen);
+    if (board.isGameOver()) return null;
+    const sideToMove = board.turn() as Side;
+
+    await this.init({
+      depth: levelConfig.depth,
+      movetimeMs: levelConfig.movetimeMs,
+      multipv: levelConfig.multipv,
+    });
+    if (this.cancelled) throw new Error('Analysis cancelled');
+
+    const skill = levelConfig.skillLevel ?? 20;
+    await this.ensureOptions(levelConfig.multipv, skill);
+    if (this.cancelled) throw new Error('Analysis cancelled');
+
+    const worker = this.worker;
+    if (!worker) throw new Error('Stockfish worker is unavailable');
+
+    const { rawBest, candidates } = await new Promise<{
+      rawBest: string | null;
+      candidates: BotCandidate[];
+    }>((resolve, reject) => {
+      const byDepth = new Map<number, Map<number, PVLine>>();
+      let finished = false;
+
+      const safetyTimer = window.setTimeout(() => {
+        if (!finished) worker.postMessage('stop');
+      }, levelConfig.movetimeMs + 3000);
+
+      this.currentListener = (line: string) => {
+        if (finished) return;
+        if (this.cancelled) {
+          finished = true;
+          window.clearTimeout(safetyTimer);
+          this.currentListener = null;
+          reject(new Error('Analysis cancelled'));
+          return;
+        }
+        if (line.startsWith('info ')) {
+          const parsed = parseUciInfoLine(line, sideToMove);
+          if (parsed && parsed.depth >= 1) {
+            let bucket = byDepth.get(parsed.depth);
+            if (!bucket) {
+              bucket = new Map<number, PVLine>();
+              byDepth.set(parsed.depth, bucket);
+            }
+            bucket.set(parsed.multipv, {
+              multipv: parsed.multipv,
+              score: parsed.score,
+              depth: parsed.depth,
+              uciMoves: parsed.uciMoves,
+            });
+          }
+        } else if (line.startsWith('bestmove ')) {
+          finished = true;
+          window.clearTimeout(safetyTimer);
+          this.currentListener = null;
+          const parts = line.trim().split(/\s+/);
+          const best = parts[1] && parts[1] !== '(none)' ? parts[1] : null;
+          const selected = selectConsistentMultiPvLines(byDepth, levelConfig.multipv);
+          const list: BotCandidate[] = selected.lines
+            .filter((l) => l.uciMoves.length > 0)
+            .map((l) => ({
+              uci: l.uciMoves[0],
+              multipv: l.multipv,
+              cp: l.score.cp,
+              mate: l.score.mate,
+            }));
+          resolve({ rawBest: best, candidates: list });
+        }
+      };
+
+      worker.postMessage(`position fen ${fen}`);
+      worker.postMessage(`go depth ${levelConfig.depth} movetime ${levelConfig.movetimeMs}`);
+    });
+
+    if (this.cancelled) throw new Error('Analysis cancelled');
+
+    const chosen = chooseBotMove(levelConfig, candidates, rawBest);
+    const targetDelay = computeBotDelayMs(levelConfig);
+    const elapsed = Date.now() - startTime;
+    const remaining = targetDelay - elapsed;
+    if (remaining > 20) {
+      await new Promise<void>((resolve, reject) => {
+        const t = window.setTimeout(() => {
+          if (this.cancelled) {
+            reject(new Error('Analysis cancelled'));
+          } else {
+            resolve();
+          }
+        }, remaining);
+        // If cancelled mid-delay, cancel() terminates worker; check flag when timer resolves
+        void t;
+      });
+    }
+
+    if (this.cancelled) throw new Error('Analysis cancelled');
+    return chosen;
   }
 
   /**
@@ -377,6 +538,53 @@ export class StockfishAnalyzer {
     }
 
     return results;
+  }
+
+  /**
+   * Streams Stockfish evaluations position-by-position using an AnalysisPriorityQueue,
+   * allowing the user to prioritize any ply mid-scan before resuming the sequential sweep.
+   */
+  async analyzeGameProgressive(
+    game: ParsedGame,
+    queue: AnalysisPriorityQueue,
+    onPositionAnalyzed: (posIndex: number, analysis: PositionAnalysis) => void,
+    config: EngineConfig = DEFAULT_ENGINE_CONFIG
+  ): Promise<void> {
+    this.cancelled = false;
+    await this.init(config);
+    if (this.cancelled) throw new Error('Analysis cancelled');
+
+    if (this.worker) {
+      this.worker.postMessage('ucinewgame');
+      await new Promise<void>((resolve) => {
+        const w = this.worker;
+        if (!w) {
+          resolve();
+          return;
+        }
+        const onReady = (e: MessageEvent) => {
+          const text = typeof e.data === 'string' ? e.data : String(e.data ?? '');
+          if (text.includes('readyok')) {
+            w.removeEventListener('message', onReady);
+            resolve();
+          }
+        };
+        w.addEventListener('message', onReady);
+        w.postMessage('isready');
+      });
+    }
+
+    while (!this.cancelled) {
+      const posIndex = queue.nextIndex();
+      if (posIndex === null) break;
+
+      const fen = posIndex === 0 ? game.initialFen : game.plies[posIndex - 1].fenAfter;
+      const analysis = await this.analyzePosition(fen, config);
+      if (this.cancelled) throw new Error('Analysis cancelled');
+
+      queue.markCompleted(posIndex);
+      onPositionAnalyzed(posIndex, analysis);
+    }
   }
 
   cancel(): void {

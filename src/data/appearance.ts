@@ -156,9 +156,9 @@ export const BOARD_THEMES: BoardThemeOption[] = [
     lastMoveLight: 'rgba(212, 162, 76, 0.38)',
     lastMoveDark: 'rgba(212, 162, 76, 0.34)',
     textureLight:
-      'linear-gradient(127deg, rgba(255,255,255,0.45) 0%, rgba(205,210,212,0.18) 38%, rgba(255,255,255,0.35) 62%, rgba(188,195,198,0.22) 100%)',
+      'linear-gradient(124deg, rgba(255,255,255,0.52) 0%, rgba(168,176,180,0.34) 24%, rgba(255,255,255,0.42) 32%, rgba(215,220,222,0.12) 48%, rgba(145,154,158,0.32) 63%, rgba(255,255,255,0.48) 71%, rgba(190,196,199,0.18) 100%), linear-gradient(38deg, rgba(255,255,255,0.22) 0%, rgba(140,149,153,0.24) 44%, rgba(255,255,255,0.35) 52%, transparent 78%)',
     textureDark:
-      'linear-gradient(132deg, rgba(255,255,255,0.14) 0%, rgba(56,68,72,0.18) 36%, rgba(255,255,255,0.11) 66%, rgba(44,54,58,0.22) 100%)',
+      'linear-gradient(132deg, rgba(235,242,245,0.22) 0%, rgba(44,54,58,0.28) 26%, rgba(230,238,242,0.26) 35%, rgba(56,68,72,0.12) 55%, rgba(36,46,50,0.34) 68%, rgba(232,240,244,0.20) 76%, rgba(44,54,58,0.22) 100%), linear-gradient(42deg, rgba(255,255,255,0.12) 0%, rgba(34,44,48,0.26) 46%, rgba(240,246,248,0.18) 54%, transparent 80%)',
   },
 ];
 
@@ -219,3 +219,123 @@ export function saveBoardTheme(themeId: BoardThemeId): void {
     // Ignore storage quota or private-mode errors
   }
 }
+
+export const SHOW_COORDS_STORAGE_KEY = 'dc_show_coords';
+export const SHOW_KEY_HINTS_STORAGE_KEY = 'dc_show_key_hints';
+
+export function loadSavedShowCoords(): boolean {
+  try {
+    const raw = window.localStorage.getItem(SHOW_COORDS_STORAGE_KEY);
+    return raw === null ? true : raw === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function saveShowCoords(val: boolean): void {
+  try {
+    window.localStorage.setItem(SHOW_COORDS_STORAGE_KEY, val ? '1' : '0');
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+export function loadSavedShowKeyHints(): boolean {
+  try {
+    const raw = window.localStorage.getItem(SHOW_KEY_HINTS_STORAGE_KEY);
+    return raw === null ? true : raw === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function saveShowKeyHints(val: boolean): void {
+  try {
+    window.localStorage.setItem(SHOW_KEY_HINTS_STORAGE_KEY, val ? '1' : '0');
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+const PREVIEW_PIECE_PAIRS: ReadonlyArray<['w' | 'b', 'k' | 'q' | 'r' | 'b' | 'n' | 'p']> = [
+  ['w', 'k'],
+  ['b', 'q'],
+  ['w', 'r'],
+  ['b', 'b'],
+  ['w', 'n'],
+  ['b', 'p'],
+];
+
+const ALL_PIECE_TYPES: ReadonlyArray<'k' | 'q' | 'r' | 'b' | 'n' | 'p'> = [
+  'k',
+  'q',
+  'r',
+  'b',
+  'n',
+  'p',
+];
+
+/**
+ * Builds the deduplicated preload URL list in priority order:
+ * 1) Full 12 SVGs of the currently active piece set
+ * 2) All 6 Appearance-drawer preview silhouettes (wK, bQ, wR, bB, wN, bP) across all 6 sets
+ * 3) Remaining SVGs across the other 5 sets (72 unique SVGs total)
+ */
+export function getPiecePreloadUrls(activeSetId: PieceSetId): string[] {
+  const seen = new Set<string>();
+  const urls: string[] = [];
+
+  const pushUnique = (url: string) => {
+    if (!seen.has(url)) {
+      seen.add(url);
+      urls.push(url);
+    }
+  };
+
+  // 1. Active piece set (all 12 pieces)
+  for (const color of ['w', 'b'] as const) {
+    for (const type of ALL_PIECE_TYPES) {
+      pushUnique(getPieceAssetUrl(activeSetId, color, type));
+    }
+  }
+
+  // 2. All 6 preview silhouettes across every bundled set
+  for (const set of PIECE_SETS) {
+    for (const [color, type] of PREVIEW_PIECE_PAIRS) {
+      pushUnique(getPieceAssetUrl(set.id, color, type));
+    }
+  }
+
+  // 3. Remaining SVGs across all 6 sets
+  for (const set of PIECE_SETS) {
+    for (const color of ['w', 'b'] as const) {
+      for (const type of ALL_PIECE_TYPES) {
+        pushUnique(getPieceAssetUrl(set.id, color, type));
+      }
+    }
+  }
+
+  return urls;
+}
+
+const preloadedImageUrls = new Set<string>();
+
+/**
+ * Silently warms browser HTTP & Image caches for all bundled FOSS piece SVG assets.
+ */
+export function preloadPieceSetAssets(activeSetId: PieceSetId): number {
+  if (typeof Image === 'undefined') return 0;
+  const urls = getPiecePreloadUrls(activeSetId);
+  let scheduled = 0;
+  for (const url of urls) {
+    if (preloadedImageUrls.has(url)) continue;
+    preloadedImageUrls.add(url);
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    scheduled += 1;
+  }
+  return scheduled;
+}
+
+

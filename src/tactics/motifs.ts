@@ -872,12 +872,6 @@ export function detectTopMotif(ctx: MotifContext): TacticalMotif {
       params: { playedMove: ctx.san, bestMove: bestSan ?? ctx.san },
     };
   }
-  if (ctx.grade === 'excellent') {
-    return {
-      type: 'excellent',
-      params: { playedMove: ctx.san, bestMove: bestSan ?? ctx.san },
-    };
-  }
   if (ctx.grade === 'good') {
     return {
       type: 'good',

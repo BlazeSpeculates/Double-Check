@@ -11,10 +11,10 @@ export interface SampleGame {
 }
 
 /**
- * Two fully verified PGN sample games (validated via chess.js unit tests).
+ * Three fully verified PGN sample games (validated via chess.js unit tests).
  * Collectively they exercise:
- * - Opening book tags (Italian Game: Giuoco Piano & Two Knights Defense)
- * - Solid moves
+ * - Opening book tags (Italian Game: Giuoco Piano, Open Game, Sicilian Defense)
+ * - Solid moves, tactics, and endgame technique
  * - Hanging piece
  * - Knight / Queen fork
  * - Bishop pin
@@ -53,6 +53,23 @@ export const SAMPLE_GAMES: SampleGame[] = [
 [Result "1-0"]
 
 1. e4 e5 2. Bc4 Nc6 3. Qh5 d6 4. Nf3 Be7 5. Ng5 g6 6. Qf3 f5 7. Nf7 Qd7 8. Nxh8 fxe4 9. Qf7+ Kd8 10. Qxg8+`,
+  },
+  {
+    id: 'wcc-2026-game-6',
+    title: 'WCC 2026: Gukesh vs. Sindarov',
+    subtitle: 'Black · 25 moves · Sicilian Defense',
+    opening: 'Sicilian Defense',
+    playerSide: 'b',
+    tags: ['Book', 'Tactics', 'Endgame'],
+    pgn: `[Event "FIDE World Chess Championship 2026"]
+[Site "Geneva, Switzerland"]
+[Date "2026.11.30"]
+[Round "6"]
+[White "Gukesh D"]
+[Black "Sindarov, Javokhir"]
+[Result "0-1"]
+
+1. e4 c5 2. Nf3 g6 3. d4 cxd4 4. Qxd4 Nf6 5. e5 Nc6 6. Qa4 Nd5 7. Bd2 Bg7 8. Nc3 Nb6 9. Qf4 O-O 10. O-O-O f6 11. exf6 Rxf6 12. Qg3 d5 13. Be3 Rxf3 14. Qxf3 d4 15. Ne4 Be6 16. Bf4 Bd5 17. a3 Qd7 18. Nc5 Qc8 19. Ne4 Na5 20. Bd3 Qc6 21. Qe2 Nac4 22. Rde1 Rc8 23. Qg4 Na4 24. Re2 Naxb2 25. Bxc4 Qxc4 0-1`,
   },
 ];
 

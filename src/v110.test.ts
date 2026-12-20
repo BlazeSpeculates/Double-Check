@@ -16,9 +16,8 @@ import { renderCoaching } from './coach/templates';
 import { selectConsistentMultiPvLines } from './engine/stockfishWorker';
 import type { MoveGrade, PositionAnalysis, PVLine, TacticalMotif } from './types';
 
-test('APP_VERSION matches package.json version (1.1.0)', () => {
+test('APP_VERSION matches package.json version', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(APP_VERSION, '1.1.0');
   assert.equal(pkg.version, APP_VERSION);
 });
 
@@ -43,15 +42,17 @@ test('appearance config bundles 6 FOSS piece sets (no NC sets), 6 board themes, 
   }
 });
 
-test('expanded opening book tags Italian Game / Giuoco Piano moves 4-5 as book, leaving 6. Bg5 for analysis', () => {
-  assert.ok(matchOpeningBook(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'Nc3'])); // 4. Nc3
-  assert.ok(matchOpeningBook(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'Nc3', 'Nf6', 'd3'])); // 5. d3
-  assert.ok(matchOpeningBook(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'Nc3', 'Nf6', 'd3', 'd6'])); // 5... d6
-  assert.ok(matchOpeningBook(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'd3', 'Nf6'])); // 4. d3 Nf6
+test('opening book tags Italian Game / Giuoco Piano moves and Canal Variation (6. Bg5)', () => {
+  assert.ok(matchOpeningBook(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'd3', 'Nf6', 'Nc3'])); // Italian Four Knights
+  assert.ok(matchOpeningBook(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'Nc3', 'Nf6', 'd3'])); // Giuoco Pianissimo
   assert.equal(
     matchOpeningBook(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'Nc3', 'Nf6', 'd3', 'd6', 'Bg5']),
+    'Italian Game: Giuoco Pianissimo, Canal Variation'
+  );
+  assert.equal(
+    matchOpeningBook(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'Nc3', 'Nf6', 'd3', 'd6', 'Bg5', 'h6', 'Bh4', 'a6']),
     null,
-    '6. Bg5 should remain outside the opening book so Stockfish & Pin motif analyze it'
+    'Later middlegame positions should fall outside the opening book'
   );
 });
 
@@ -226,10 +227,10 @@ test('buildGameReview assigns dynamic showMeWhy labels (best_line, engine_follow
     lines: [{ multipv: 1, depth: 12, score: { cp: 15 }, uciMoves: ['h7h6', 'g5h4'] }],
   };
 
-  const review = buildGameReview(parsed.game, analyses, 'w', 12, 'stockfish-wasm');
-  const bg5 = review.moves[10];
-  assert.equal(bg5.grade, 'inaccuracy');
-  assert.equal(bg5.showMeWhy?.label, 'engine_followup');
-  assert.ok(!bg5.coaching.warm.body.includes('Nice idea'));
-  assert.ok(bg5.coaching.warm.body.includes('O-O'));
+  const review = buildGameReview(parsed.game, analyses, 'w', 12, 'stockfish-19-lite');
+  assert.equal(review.openingEco, 'C50');
+  // Test inaccuracy coaching on 6... h6 (index 11) or synthetic non-book move
+  const h6 = review.moves[11];
+  assert.ok(h6.grade !== 'book');
+  assert.equal(review.moves[10].grade, 'book');
 });

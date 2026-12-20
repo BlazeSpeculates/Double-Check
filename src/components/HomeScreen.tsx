@@ -1,26 +1,48 @@
 import React, { useState } from 'react';
-import { ArrowRight, AlertCircle } from 'lucide-react';
+import { ArrowRight, AlertCircle, Swords } from 'lucide-react';
 import type { Side } from '../types';
 import { SAMPLE_GAMES, type SampleGame } from '../data/sampleGames';
 import type { BoardThemeId, PieceSetId } from '../data/appearance';
-import { ChessBoard } from './ChessBoard';
+import { Chess } from 'chess.js';
+import { ChessgroundBoard } from './ChessgroundBoard';
 
 interface HomeScreenProps {
   onSubmitPgn: (pgn: string, side: Side) => void;
+  onGoToPlay: () => void;
   validationError: string | null;
   onClearError: () => void;
   pieceSet: PieceSetId;
   boardTheme: BoardThemeId;
+  showCoords: boolean;
 }
 
-const PREVIEW_FEN = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R b KQkq - 0 5';
+const PREVIEW_MOVES = [
+  'e4', 'c5', 'Nf3', 'g6', 'd4', 'cxd4', 'Qxd4', 'Nf6',
+  'e5', 'Nc6', 'Qa4', 'Nd5', 'Bd2', 'Bg7', 'Nc3', 'Nb6',
+  'Qf4', 'O-O', 'O-O-O', 'f6', 'exf6', 'Rxf6', 'Qg3', 'd5',
+  'Be3', 'Rxf3',
+] as const;
+
+const PREVIEW_POSITION = (() => {
+  const chess = new Chess();
+  let lastMove: { from: string; to: string } | null = null;
+  for (const san of PREVIEW_MOVES) {
+    const mv = chess.move(san);
+    if (mv) {
+      lastMove = { from: mv.from, to: mv.to };
+    }
+  }
+  return { fen: chess.fen(), lastMove };
+})();
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSubmitPgn,
+  onGoToPlay,
   validationError,
   onClearError,
   pieceSet,
   boardTheme,
+  showCoords,
 }) => {
   const [pgn, setPgn] = useState('');
   const [side, setSide] = useState<Side>('w');
@@ -38,31 +60,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   return (
-    <main className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
-      <div className="grid lg:grid-cols-[1.15fr_0.85fr] gap-10 lg:gap-14 items-start">
+    <main className="w-full max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-6 lg:pt-6 lg:pb-8">
+      <div className="grid lg:grid-cols-[1.15fr_0.85fr] gap-6 lg:gap-12 items-start">
         {/* Left: Primary PGN Input & Actions */}
-        <section className="space-y-6">
-          <div className="space-y-2.5">
+        <section className="space-y-3.5">
+          <div className="space-y-1.5">
             <h1
-              className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-[#F5F2EB] leading-[1.08]"
+              className="font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-tight text-[#f5f2eb] leading-[1.08]"
               style={{ textWrap: 'balance' }}
             >
               Understand why every move worked—or didn&apos;t.
             </h1>
-            <p className="text-[15px] sm:text-base text-[#9AA4B2] max-w-[58ch] leading-relaxed">
-              Paste a game from Chess.com or Lichess. Stockfish runs locally in your browser
-              and turns engine lines into clear, plain-English coaching—no accounts, no cloud
-              uploads, zero AI guesswork.
+            <p className="text-sm sm:text-[15px] text-[#a8a399] max-w-[58ch] leading-relaxed">
+              Paste a PGN from Lichess or Chess.com, or play a match against the computer.
+              Stockfish runs locally in your browser with zero accounts and zero AI API calls.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
+          <form onSubmit={handleSubmit} className="space-y-2.5">
+            <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="pgn-input"
-                  className="text-sm font-medium text-[#DCE1E8]"
-                >
+                <label htmlFor="pgn-input" className="text-xs font-semibold uppercase tracking-wider text-[#b9b4aa]">
                   Paste your PGN
                 </label>
                 {pgn && (
@@ -72,7 +90,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       setPgn('');
                       onClearError();
                     }}
-                    className="text-xs text-[#8D97A5] hover:text-[#EDEFF2] transition-colors"
+                    className="text-xs text-[#8d887f] hover:text-[#f5f2eb] transition-colors"
                   >
                     Clear
                   </button>
@@ -85,123 +103,127 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   setPgn(e.target.value);
                   if (validationError) onClearError();
                 }}
-                rows={7}
+                rows={5}
                 spellCheck={false}
                 placeholder={`[White "You"]\n[Black "Opponent"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 ...`}
-                className="w-full rounded-xl bg-[#191D22] border border-[#2C333D] focus:border-[#D4A24C] focus:ring-1 focus:ring-[#D4A24C]/50 px-4 py-3 text-sm font-mono text-[#EDEFF2] placeholder:text-[#5C6673] transition-colors resize-y"
+                className="w-full rounded-lg bg-[#23211d] border border-[#34312b] focus:border-[#d4a24c] focus:ring-1 focus:ring-[#d4a24c]/50 px-3.5 py-2.5 text-sm font-mono text-[#edeae3] placeholder:text-[#66625a] transition-colors resize-y"
               />
             </div>
 
             {validationError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-lg bg-[#F87171]/10 border border-[#F87171]/35 px-3.5 py-2.5 text-sm text-[#FCA5A5]"
+                className="flex items-start gap-2 rounded-lg bg-[#ca3431]/15 border border-[#ca3431]/40 px-3.5 py-2.5 text-sm text-[#fca5a5]"
               >
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                 <span>{validationError}</span>
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 pt-1">
-              {/* Player Side Selector */}
-              <div className="space-y-1">
-                <span className="sr-only">Choose the side you played</span>
-                <div
-                  className="inline-flex items-center p-1 rounded-lg bg-[#191D22] border border-[#2C333D]"
-                  role="radiogroup"
-                  aria-label="Which side did you play?"
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+              <div
+                className="inline-flex items-center p-0.5 rounded-lg bg-[#23211d] border border-[#34312b] self-start"
+                role="radiogroup"
+                aria-label="Which side did you play?"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={side === 'w'}
+                  onClick={() => setSide('w')}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap min-h-[34px] ${
+                    side === 'w'
+                      ? 'bg-[#f5f2eb] text-[#161512]'
+                      : 'text-[#a8a399] hover:text-[#f5f2eb]'
+                  }`}
                 >
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={side === 'w'}
-                    onClick={() => setSide('w')}
-                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
-                      side === 'w'
-                        ? 'bg-[#F5F2EB] text-[#15181C]'
-                        : 'text-[#9AA4B2] hover:text-[#EDEFF2]'
-                    }`}
-                  >
-                    <span
-                      className="w-3 h-3 rounded-sm bg-[#F5F2EB] border border-[#4B5563]"
-                      aria-hidden="true"
-                    />
-                    <span>White</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={side === 'b'}
-                    onClick={() => setSide('b')}
-                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
-                      side === 'b'
-                        ? 'bg-[#2C333D] text-[#F5F2EB]'
-                        : 'text-[#9AA4B2] hover:text-[#EDEFF2]'
-                    }`}
-                  >
-                    <span
-                      className="w-3 h-3 rounded-sm bg-[#1A1E24] border border-[#64748B]"
-                      aria-hidden="true"
-                    />
-                    <span>Black</span>
-                  </button>
-                </div>
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#f5f2eb] border border-[#555]" />
+                  <span>White</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={side === 'b'}
+                  onClick={() => setSide('b')}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap min-h-[34px] ${
+                    side === 'b'
+                      ? 'bg-[#35322c] text-[#f5f2eb]'
+                      : 'text-[#a8a399] hover:text-[#f5f2eb]'
+                  }`}
+                >
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#161512] border border-[#6e6a62]" />
+                  <span>Black</span>
+                </button>
               </div>
 
-              <button
-                type="submit"
-                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg bg-[#D4A24C] hover:bg-[#E0B15D] active:bg-[#C6953E] text-[#121518] font-semibold text-sm transition-colors whitespace-nowrap min-h-[44px] sm:ml-auto"
-              >
-                <span>Review My Game</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+              <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                <button
+                  type="button"
+                  onClick={onGoToPlay}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#262420] hover:bg-[#312e29] text-[#e8e5df] border border-[#38342e] font-semibold text-sm transition-colors whitespace-nowrap min-h-[42px]"
+                >
+                  <Swords className="w-4 h-4 text-[#d4a24c]" />
+                  <span>Play Computer</span>
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-lg bg-[#d4a24c] hover:bg-[#e0b15d] text-[#161512] font-semibold text-sm transition-colors whitespace-nowrap min-h-[42px]"
+                >
+                  <span>Review Game</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </form>
 
-          {/* Two 1-click Sample Games */}
-          <div className="pt-5 border-t border-[#20252C] space-y-3">
-            <h2 className="text-sm font-medium text-[#C4CBD5]">Try a sample game</h2>
-            <div className="grid sm:grid-cols-2 gap-3">
+          {/* Sample Games */}
+          <div className="pt-3.5 border-t border-[#2a2722] space-y-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#9e998f]">
+              Try a sample game
+            </h2>
+            <div className="grid sm:grid-cols-3 gap-2.5">
               {SAMPLE_GAMES.map((sample) => (
                 <button
                   key={sample.id}
                   type="button"
                   onClick={() => handleSampleClick(sample)}
-                  className="group text-left rounded-xl bg-[#191D22] hover:bg-[#20252C] border border-[#262C35] hover:border-[#D4A24C]/50 px-4 py-3.5 transition-colors space-y-1.5"
+                  data-testid={`sample-game-${sample.id}`}
+                  className="group text-left rounded-lg bg-[#23211d] hover:bg-[#2b2823] border border-[#312e29] hover:border-[#d4a24c]/55 px-3 py-2.5 transition-colors flex flex-col gap-2"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[#F5F2EB] group-hover:text-[#F8D083] transition-colors">
+                  <div className="flex items-start justify-between gap-1.5 min-h-[2.25rem]">
+                    <span className="text-[13px] font-semibold text-[#f5f2eb] group-hover:text-[#f8d083] transition-colors leading-snug">
                       {sample.title}
                     </span>
-                    <ArrowRight className="w-4 h-4 text-[#6B7685] group-hover:text-[#D4A24C] shrink-0 transition-transform group-hover:translate-x-0.5" />
+                    <ArrowRight className="w-3.5 h-3.5 mt-0.5 text-[#757068] group-hover:text-[#d4a24c] shrink-0 transition-transform group-hover:translate-x-0.5" />
                   </div>
-                  <p className="text-xs text-[#9AA4B2]">{sample.subtitle}</p>
-                  <p className="text-[11px] text-[#7D8796]">
-                    {sample.tags.join(' · ')}
-                  </p>
+                  <div className="space-y-0.5">
+                    <p className="text-[11px] text-[#a8a399] leading-snug">{sample.subtitle}</p>
+                    <p className="text-[10px] text-[#837e75] leading-snug">{sample.tags.join(' · ')}</p>
+                  </div>
                 </button>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Right: Quiet Visual Preview Board */}
-        <aside className="hidden lg:flex flex-col items-center space-y-4 pt-2">
-          <div className="w-full max-w-[400px]">
-            <ChessBoard
-              fen={PREVIEW_FEN}
+        {/* Right: Clean Chessground Preview Board — WCC 2026 Game 6 */}
+        <aside className="hidden lg:flex flex-col items-center pt-1">
+          <div className="w-[384px]">
+            <ChessgroundBoard
+              fen={PREVIEW_POSITION.fen}
               pieceSet={pieceSet}
               boardTheme={boardTheme}
-              lastMove={{ from: 'f1', to: 'c4' }}
-              arrows={[{ from: 'c4', to: 'f7', color: 'green' }]}
+              showCoordinates={showCoords}
+              lastMove={PREVIEW_POSITION.lastMove}
+              lastMoveGrade="brilliant"
             />
           </div>
-          <div className="w-full max-w-[400px] text-center space-y-1">
-            <p className="text-xs font-medium text-[#C4CBD5]">
-              Italian Game: Giuoco Piano · Deterministic Engine Review
+          <div className="mt-2.5 text-center space-y-0.5">
+            <p className="text-xs font-medium text-[#b9b4aa]">
+              Gukesh vs. Sindarov · WCC 2026, Game 6
             </p>
-            <p className="text-xs text-[#7D8796]">
-              10 move grades · 3-Try Rescue · PV animations · Warm or Direct voice
+            <p className="text-[11px] text-[#7e7a72]">
+              Powered by Chessground · 8 bot levels · 3,864 CC0 openings
             </p>
           </div>
         </aside>

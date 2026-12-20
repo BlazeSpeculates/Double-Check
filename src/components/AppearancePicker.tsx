@@ -11,19 +11,41 @@ import {
 interface AppearancePickerProps {
   pieceSet: PieceSetId;
   boardTheme: BoardThemeId;
+  showCoords: boolean;
+  showKeyHints: boolean;
   onChangePieceSet: (setId: PieceSetId) => void;
   onChangeBoardTheme: (themeId: BoardThemeId) => void;
+  onToggleShowCoords: () => void;
+  onToggleShowKeyHints: () => void;
 }
+
+const PREVIEW_PIECES: ReadonlyArray<{
+  color: 'w' | 'b';
+  type: 'k' | 'q' | 'r' | 'b' | 'n' | 'p';
+  isLight: boolean;
+}> = [
+  { color: 'w', type: 'k', isLight: true },
+  { color: 'b', type: 'q', isLight: false },
+  { color: 'w', type: 'r', isLight: true },
+  { color: 'b', type: 'b', isLight: false },
+  { color: 'w', type: 'n', isLight: true },
+  { color: 'b', type: 'p', isLight: false },
+];
 
 /**
  * Compact Appearance button + popover allowing instant switching between
- * 6 local FOSS vector piece sets and 6 CSS board themes (persisted in localStorage).
+ * 6 local FOSS vector piece sets (showing all 6 unique piece silhouettes)
+ * and 6 CSS board themes (persisted in localStorage).
  */
 export const AppearancePicker: React.FC<AppearancePickerProps> = ({
   pieceSet,
   boardTheme,
+  showCoords,
+  showKeyHints,
   onChangePieceSet,
   onChangeBoardTheme,
+  onToggleShowCoords,
+  onToggleShowKeyHints,
 }) => {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -60,11 +82,11 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
         data-testid="appearance-trigger"
         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[34px] ${
           open
-            ? 'bg-[#252B34] border-[#D4A24C]/70 text-[#F5F2EB]'
-            : 'bg-[#191D22] border-[#262C35] text-[#C4CBD5] hover:text-[#F5F2EB] hover:border-[#343C48]'
+            ? 'bg-[#2f2b25] border-[#d4a24c]/70 text-[#f5f2eb]'
+            : 'bg-[#23211d] border-[#312e29] text-[#c9c4ba] hover:text-[#f5f2eb] hover:border-[#464139]'
         }`}
       >
-        <Palette className="w-3.5 h-3.5 text-[#D4A24C]" />
+        <Palette className="w-3.5 h-3.5 text-[#d4a24c]" />
         <span className="hidden sm:inline">Theme</span>
       </button>
 
@@ -73,12 +95,12 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
           role="dialog"
           aria-label="Appearance settings"
           data-testid="appearance-popover"
-          className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[68px] sm:top-[calc(100%+10px)] sm:w-[340px] max-h-[calc(100vh-84px)] overflow-y-auto dc-scroll bg-[#191D22] border border-[#2C333D] rounded-xl shadow-2xl p-4 space-y-4 z-50"
+          className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[64px] sm:top-[calc(100%+10px)] sm:w-[376px] max-h-[calc(100vh-84px)] overflow-y-auto dc-scroll bg-[#23211d] border border-[#38342e] rounded-xl shadow-2xl p-4 space-y-4 z-50"
         >
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#232830]">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#2e2b26]">
             <div>
-              <h3 className="text-sm font-semibold text-[#F5F2EB]">Appearance</h3>
-              <p className="text-[11px] text-[#8D97A5]">
+              <h3 className="text-sm font-semibold text-[#f5f2eb]">Appearance</h3>
+              <p className="text-[11px] text-[#9e998f]">
                 Saved automatically in your browser
               </p>
             </div>
@@ -86,15 +108,15 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close appearance settings"
-              className="p-1.5 rounded-md text-[#8D97A5] hover:text-[#F5F2EB] hover:bg-[#252B34] transition-colors"
+              className="p-1.5 rounded-md text-[#9e998f] hover:text-[#f5f2eb] hover:bg-[#2f2b25] transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Piece Set Selector */}
+          {/* Piece Set Selector — all 6 unique silhouettes per card */}
           <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8D97A5]">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9e998f]">
               Piece Set
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -107,44 +129,45 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
                     onClick={() => onChangePieceSet(option.id)}
                     aria-pressed={selected}
                     data-testid={`piece-set-${option.id}`}
-                    className={`flex flex-col items-start gap-1.5 p-2.5 rounded-lg border text-left transition-colors ${
+                    className={`flex flex-col items-start gap-2 p-2 rounded-lg border text-left transition-colors ${
                       selected
-                        ? 'bg-[#252B34] border-[#D4A24C] ring-1 ring-[#D4A24C]/40'
-                        : 'bg-[#14171B] border-[#262C35] hover:border-[#3A4352]'
+                        ? 'bg-[#2f2b25] border-[#d4a24c] ring-1 ring-[#d4a24c]/40'
+                        : 'bg-[#1a1815] border-[#312e29] hover:border-[#49443c]'
                     }`}
                   >
-                    <div className="w-full flex items-center justify-between gap-1">
-                      <div className="flex items-center gap-0.5 bg-[#e6d5b8]/90 rounded px-1 py-0.5">
-                        <img
-                          src={getPieceAssetUrl(option.id, 'w', 'k')}
-                          alt=""
-                          className="w-5 h-5 object-contain"
-                          draggable={false}
-                        />
-                        <img
-                          src={getPieceAssetUrl(option.id, 'b', 'n')}
-                          alt=""
-                          className="w-5 h-5 object-contain"
-                          draggable={false}
-                        />
-                        <img
-                          src={getPieceAssetUrl(option.id, 'w', 'p')}
-                          alt=""
-                          className="w-5 h-5 object-contain"
-                          draggable={false}
-                        />
+                    <div
+                      className="w-full grid grid-cols-6 rounded overflow-hidden border border-black/35"
+                      aria-hidden="true"
+                    >
+                      {PREVIEW_PIECES.map((piece) => (
+                        <span
+                          key={`${option.id}-${piece.color}${piece.type}`}
+                          className="aspect-square flex items-center justify-center p-[1.5px]"
+                          style={{
+                            backgroundColor: piece.isLight ? '#f0d9b5' : '#b58863',
+                          }}
+                        >
+                          <img
+                            src={getPieceAssetUrl(option.id, piece.color, piece.type)}
+                            alt=""
+                            className="w-full h-full object-contain"
+                            draggable={false}
+                          />
+                        </span>
+                      ))}
+                    </div>
+                    <div className="w-full flex items-center justify-between gap-1.5 min-w-0">
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#f5f2eb] truncate">
+                          {option.label}
+                        </div>
+                        <div className="text-[10px] text-[#9e998f] truncate">
+                          {option.license}
+                        </div>
                       </div>
                       {selected && (
-                        <Check className="w-3.5 h-3.5 text-[#D4A24C] shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-[#d4a24c] shrink-0" />
                       )}
-                    </div>
-                    <div className="w-full min-w-0">
-                      <div className="text-xs font-semibold text-[#F5F2EB] truncate">
-                        {option.label}
-                      </div>
-                      <div className="text-[10px] text-[#8D97A5] truncate">
-                        {option.license}
-                      </div>
                     </div>
                   </button>
                 );
@@ -153,8 +176,8 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
           </div>
 
           {/* Board Theme Selector */}
-          <div className="space-y-2 pt-1 border-t border-[#232830]">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8D97A5]">
+          <div className="space-y-2 pt-2.5 border-t border-[#2e2b26]">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9e998f]">
               Board Theme
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -169,12 +192,12 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
                     data-testid={`board-theme-${theme.id}`}
                     className={`flex flex-col items-center gap-1.5 p-2 rounded-lg border text-center transition-colors ${
                       selected
-                        ? 'bg-[#252B34] border-[#D4A24C] ring-1 ring-[#D4A24C]/40'
-                        : 'bg-[#14171B] border-[#262C35] hover:border-[#3A4352]'
+                        ? 'bg-[#2f2b25] border-[#d4a24c] ring-1 ring-[#d4a24c]/40'
+                        : 'bg-[#1a1815] border-[#312e29] hover:border-[#49443c]'
                     }`}
                   >
                     <div
-                      className="w-full aspect-[2/1] grid grid-cols-2 rounded overflow-hidden border border-black/30"
+                      className="w-full aspect-[2/1] grid grid-cols-2 rounded overflow-hidden border border-black/35"
                       aria-hidden="true"
                     >
                       <span
@@ -190,13 +213,37 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
                         }}
                       />
                     </div>
-                    <span className="text-[11px] font-medium text-[#EDEFF2] truncate w-full">
+                    <span className="text-[11px] font-medium text-[#edeae3] truncate w-full">
                       {theme.label.replace(' / Wood', '')}
                     </span>
                   </button>
                 );
               })}
             </div>
+          </div>
+
+          {/* Subtle Board & Navigation Toggles */}
+          <div className="space-y-2 pt-2.5 border-t border-[#2e2b26]">
+            <label className="flex items-center justify-between gap-2 text-xs text-[#d6d3cd] cursor-pointer select-none">
+              <span>Show Coordinates</span>
+              <input
+                type="checkbox"
+                checked={showCoords}
+                onChange={onToggleShowCoords}
+                className="accent-[#d4a24c] w-4 h-4 rounded cursor-pointer"
+                data-testid="toggle-coords"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 text-xs text-[#d6d3cd] cursor-pointer select-none">
+              <span>Keyboard Hints</span>
+              <input
+                type="checkbox"
+                checked={showKeyHints}
+                onChange={onToggleShowKeyHints}
+                className="accent-[#d4a24c] w-4 h-4 rounded cursor-pointer"
+                data-testid="toggle-key-hints"
+              />
+            </label>
           </div>
         </div>
       )}
