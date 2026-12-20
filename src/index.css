@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html, body {
+    background-color: #121518;
+    color: #EDEFF2;
+    font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+
+  button, a, textarea, select, input {
+    outline-color: #D4A24C;
+  }
+}
+
+/* Subtle gold pulse for Try-2 origin square hint only */
+@keyframes dc-hint-pulse {
+  0%, 100% {
+    box-shadow: inset 0 0 0 3px #D4A24C, inset 0 0 18px rgba(212, 162, 76, 0.55);
+    opacity: 1;
+  }
+  50% {
+    box-shadow: inset 0 0 0 4px #F5C96B, inset 0 0 28px rgba(245, 201, 107, 0.85);
+    opacity: 0.92;
+  }
+}
+
+.dc-hint-origin {
+  animation: dc-hint-pulse 1.5s ease-in-out infinite;
+}
+
+/* Smooth piece transition when animating PV or moving */
+@media (prefers-reduced-motion: reduce) {
+  .dc-hint-origin {
+    animation: none;
+    box-shadow: inset 0 0 0 4px #D4A24C;
+  }
+}
+
+/* Clean custom scrollbar for move list */
+.dc-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.dc-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.dc-scroll::-webkit-scrollbar-thumb {
+  background: #2C333D;
+  border-radius: 3px;
+}
+.dc-scroll::-webkit-scrollbar-thumb:hover {
+  background: #3B4452;
+}

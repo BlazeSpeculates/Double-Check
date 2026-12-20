@@ -1,0 +1,219 @@
+import { Chess, type PieceSymbol, type Square } from 'chess.js';
+import type {
+  AnalyzedMove,
+  EvalScore,
+  GameReview,
+  ParsedGame,
+  PositionAnalysis,
+  Side,
+} from '../types';
+import { getSideWinPct } from './winChance';
+import { classifyMove, computeSideAccuracy, countGradesForSide } from './grading';
+import { getGameOpeningName, matchOpeningBook } from '../data/openingBook';
+import { generateCoaching } from '../coach/coachEngine';
+
+/**
+ * Converts a sequence of UCI moves from `startFen` into SAN moves (stopping safely if invalid).
+ */
+export function uciLineToSan(startFen: string, uciMoves: string[], maxMoves = 5): string[] {
+  const sim = new Chess(startFen);
+  const sans: string[] = [];
+  for (let i = 0; i < Math.min(uciMoves.length, maxMoves); i++) {
+    const uci = uciMoves[i];
+    if (!uci || uci.length < 4) break;
+    try {
+      const m = sim.move({
+        from: uci.slice(0, 2) as Square,
+        to: uci.slice(2, 4) as Square,
+        promotion: uci.length >= 5 ? (uci[4] as PieceSymbol) : undefined,
+      });
+      if (!m) break;
+      sans.push(m.san);
+    } catch {
+      break;
+    }
+  }
+  return sans;
+}
+
+/**
+ * Converts a single UCI move from `fen` to SAN.
+ */
+function uciToSanSingle(fen: string, uci: string | null): string | null {
+  if (!uci || uci.length < 4) return null;
+  const arr = uciLineToSan(fen, [uci], 1);
+  return arr[0] ?? null;
+}
+
+/**
+ * Builds the complete GameReview object purely from a ParsedGame and per-position analyses.
+ * `positionAnalyses` has length `game.plies.length + 1` (index 0 = initial FEN, index i = after ply i).
+ */
+export function buildGameReview(
+  game: ParsedGame,
+  positionAnalyses: PositionAnalysis[],
+  playerSide: Side,
+  analysisDepth: number,
+  engineSource: 'stockfish-wasm' | 'stockfish-js'
+): GameReview {
+  const allSans = game.plies.map((p) => p.san);
+  const openingName = getGameOpeningName(allSans);
+
+  const initialAnalysis = positionAnalyses[0];
+  const initialEval: EvalScore = initialAnalysis?.lines[0]?.score ?? { cp: 20 };
+  const initialWhiteWinPct = getSideWinPct(initialEval, 'w');
+
+  // Track which piece squares have moved earlier per side to detect repeated opening moves
+  const movedDestinations: Record<Side, Set<string>> = {
+    w: new Set<string>(),
+    b: new Set<string>(),
+  };
+
+  const analyzedMoves: AnalyzedMove[] = [];
+  let prevDeltaWinPct = 0;
+
+  for (let i = 0; i < game.plies.length; i++) {
+    const ply = game.plies[i];
+    const beforeAnalysis = positionAnalyses[i];
+    const afterAnalysis = positionAnalyses[i + 1];
+
+    const checkmateWinner: Side | null = ply.isCheckmate ? ply.side : null;
+    const evalBefore: EvalScore = beforeAnalysis?.lines[0]?.score ?? { cp: 0 };
+    const evalAfter: EvalScore = ply.isCheckmate
+      ? { mate: 0 }
+      : (afterAnalysis?.lines[0]?.score ?? evalBefore);
+
+    const winPctBefore = getSideWinPct(evalBefore, ply.side);
+    const winPctAfter = getSideWinPct(evalAfter, ply.side, checkmateWinner);
+    const whiteWinPctAfter = getSideWinPct(evalAfter, 'w', checkmateWinner);
+
+    const bestMoveUci = beforeAnalysis?.bestMoveUci ?? beforeAnalysis?.lines[0]?.uciMoves[0] ?? null;
+    const bestMoveSan = uciToSanSingle(ply.fenBefore, bestMoveUci);
+    const bestMoveFrom = bestMoveUci && bestMoveUci.length >= 4 ? bestMoveUci.slice(0, 2) : null;
+    const bestMoveTo = bestMoveUci && bestMoveUci.length >= 4 ? bestMoveUci.slice(2, 4) : null;
+
+    const pvBefore = beforeAnalysis?.lines ?? [];
+    const pvAfter = afterAnalysis?.lines ?? [];
+
+    const bookName = matchOpeningBook(allSans.slice(0, ply.ply));
+    const isBookMove = bookName !== null && game.initialFen === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+    const movedSamePieceBefore = movedDestinations[ply.side].has(ply.from);
+    movedDestinations[ply.side].delete(ply.from);
+    movedDestinations[ply.side].add(ply.to);
+
+    const { grade, deltaWinPct } = classifyMove({
+      side: ply.side,
+      fenBefore: ply.fenBefore,
+      uci: ply.uci,
+      from: ply.from,
+      to: ply.to,
+      promotion: ply.promotion,
+      isCheckmate: ply.isCheckmate,
+      isBookMove,
+      evalBeforeWhite: evalBefore,
+      evalAfterWhite: evalAfter,
+      winPctBefore,
+      winPctAfter,
+      bestMoveUci,
+      pvBefore,
+      prevMoveDeltaWinPct: prevDeltaWinPct,
+    });
+
+    const { motif, coaching } = generateCoaching({
+      ply: ply.ply,
+      moveNumber: ply.moveNumber,
+      side: ply.side,
+      san: ply.san,
+      uci: ply.uci,
+      from: ply.from,
+      to: ply.to,
+      piece: ply.piece,
+      captured: ply.captured,
+      promotion: ply.promotion,
+      fenBefore: ply.fenBefore,
+      fenAfter: ply.fenAfter,
+      isCheck: ply.isCheck,
+      isCheckmate: ply.isCheckmate,
+      evalBeforeWhite: evalBefore,
+      evalAfterWhite: evalAfter,
+      winPctBefore,
+      winPctAfter,
+      deltaWinPct,
+      grade,
+      bestMoveUci,
+      bestMoveSan,
+      pvBefore,
+      pvAfter,
+      openingName: bookName ?? undefined,
+      movedSamePieceBefore,
+    });
+
+    // Build "Show Me Why" PV playback (2–4 follow-up moves)
+    let showMeWhy: AnalyzedMove['showMeWhy'] = null;
+    const isBadMove = grade === 'mistake' || grade === 'blunder' || grade === 'inaccuracy' || grade === 'miss';
+    if (isBadMove && pvAfter[0]?.uciMoves.length) {
+      // Show how the opponent punishes the played move (starts from fenAfter)
+      const uciSlice = pvAfter[0].uciMoves.slice(0, 4);
+      const sanSlice = uciLineToSan(ply.fenAfter, uciSlice, 4);
+      if (sanSlice.length >= 1) {
+        showMeWhy = {
+          startFen: ply.fenAfter,
+          label: 'punishment_line',
+          uciMoves: uciSlice.slice(0, sanSlice.length),
+          sanMoves: sanSlice,
+        };
+      }
+    } else if (pvBefore[0]?.uciMoves.length >= 2) {
+      // Show the best continuation from before the move (playing out the idea)
+      const uciSlice = pvBefore[0].uciMoves.slice(0, 4);
+      const sanSlice = uciLineToSan(ply.fenBefore, uciSlice, 4);
+      if (sanSlice.length >= 2) {
+        showMeWhy = {
+          startFen: ply.fenBefore,
+          label: 'best_line',
+          uciMoves: uciSlice.slice(0, sanSlice.length),
+          sanMoves: sanSlice,
+        };
+      }
+    }
+
+    analyzedMoves.push({
+      ...ply,
+      evalBefore,
+      evalAfter,
+      winPctBefore,
+      winPctAfter,
+      whiteWinPctAfter,
+      deltaWinPct,
+      bestMoveUci,
+      bestMoveSan,
+      bestMoveFrom,
+      bestMoveTo,
+      pvBefore,
+      pvAfter,
+      openingName: bookName ?? undefined,
+      grade,
+      motif,
+      coaching,
+      showMeWhy,
+    });
+
+    prevDeltaWinPct = deltaWinPct;
+  }
+
+  return {
+    game,
+    playerSide,
+    initialEval,
+    initialWhiteWinPct,
+    moves: analyzedMoves,
+    whiteAccuracy: computeSideAccuracy(analyzedMoves, 'w'),
+    blackAccuracy: computeSideAccuracy(analyzedMoves, 'b'),
+    whiteBadges: countGradesForSide(analyzedMoves, 'w'),
+    blackBadges: countGradesForSide(analyzedMoves, 'b'),
+    openingName,
+    analysisDepth,
+    engineSource,
+  };
+}

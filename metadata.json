@@ -1,0 +1,6 @@
+{
+  "name": "Double Check ++",
+  "description": "Your post-game chess coach. Deterministic Stockfish WebAssembly analysis translated into clear, human-readable coaching feedback, move grades, tactical motif explanations, 3-Try Rescue, and PV animations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
