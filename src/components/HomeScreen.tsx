@@ -2,12 +2,15 @@ import React, { useState } from 'react';
 import { ArrowRight, AlertCircle } from 'lucide-react';
 import type { Side } from '../types';
 import { SAMPLE_GAMES, type SampleGame } from '../data/sampleGames';
+import type { BoardThemeId, PieceSetId } from '../data/appearance';
 import { ChessBoard } from './ChessBoard';
 
 interface HomeScreenProps {
   onSubmitPgn: (pgn: string, side: Side) => void;
   validationError: string | null;
   onClearError: () => void;
+  pieceSet: PieceSetId;
+  boardTheme: BoardThemeId;
 }
 
 const PREVIEW_FEN = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R b KQkq - 0 5';
@@ -16,6 +19,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSubmitPgn,
   validationError,
   onClearError,
+  pieceSet,
+  boardTheme,
 }) => {
   const [pgn, setPgn] = useState('');
   const [side, setSide] = useState<Side>('w');
@@ -185,6 +190,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div className="w-full max-w-[400px]">
             <ChessBoard
               fen={PREVIEW_FEN}
+              pieceSet={pieceSet}
+              boardTheme={boardTheme}
               lastMove={{ from: 'f1', to: 'c4' }}
               arrows={[{ from: 'c4', to: 'f7', color: 'green' }]}
             />

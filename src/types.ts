@@ -158,7 +158,7 @@ export interface AnalyzedMove extends ParsedPly {
   /** Follow-up PV line (UCI moves starting from either fenBefore for better move or fenAfter for threat) */
   showMeWhy: {
     startFen: string;
-    label: 'best_line' | 'punishment_line';
+    label: 'best_line' | 'punishment_line' | 'winning_line' | 'engine_followup';
     uciMoves: string[];
     sanMoves: string[];
   } | null;

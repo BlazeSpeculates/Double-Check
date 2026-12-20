@@ -13,6 +13,25 @@ function pickVariant<T>(variants: T[], seed: number): T {
   return variants[idx];
 }
 
+export function isPositiveGrade(grade: MoveGrade): boolean {
+  return (
+    grade === 'brilliant' ||
+    grade === 'great' ||
+    grade === 'best' ||
+    grade === 'excellent' ||
+    grade === 'good' ||
+    grade === 'book'
+  );
+}
+
+function strongerTail(bestMove?: string): string {
+  return bestMove ? `, though ${bestMove} was stronger here.` : ', though a stronger move was available.';
+}
+
+function directStrongerTail(bestMove?: string): string {
+  return bestMove ? `, but ${bestMove} was stronger.` : ', but a stronger move existed.';
+}
+
 const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
   book: {
     warm: (p) => ({
@@ -173,58 +192,138 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
   },
 
   discovered_attack: {
-    warm: (p) => ({
-      headline: 'Clever discovery',
-      body: `Moving your ${p.piece ?? 'piece'} to ${p.pieceSquare} uncovers your ${p.sliderPiece} on ${p.sliderSquare} aimed straight at the ${p.targetPiece} on ${p.targetSquare}.`,
-    }),
-    direct: (p) => ({
-      headline: 'Discovered attack',
-      body: `${p.playedMove} opens the ${p.sliderSquare} ${p.sliderPiece} onto the ${p.targetSquare} ${p.targetPiece}.`,
-    }),
+    warm: (p, grade) => {
+      if (!isPositiveGrade(grade)) {
+        return {
+          headline: 'Discovery falls short',
+          body: `${p.playedMove} opens your ${p.sliderPiece} on ${p.sliderSquare} toward the ${p.targetPiece} on ${p.targetSquare}${strongerTail(p.bestMove)}`,
+        };
+      }
+      return {
+        headline: 'Clever discovery',
+        body: `Moving your ${p.piece ?? 'piece'} to ${p.pieceSquare} uncovers your ${p.sliderPiece} on ${p.sliderSquare} aimed straight at the ${p.targetPiece} on ${p.targetSquare}.`,
+      };
+    },
+    direct: (p, grade) => {
+      if (!isPositiveGrade(grade)) {
+        return {
+          headline: 'Discovered attack (inaccurate)',
+          body: `Opens ${p.sliderSquare} ${p.sliderPiece} on ${p.targetSquare} ${p.targetPiece}${directStrongerTail(p.bestMove)}`,
+        };
+      }
+      return {
+        headline: 'Discovered attack',
+        body: `${p.playedMove} opens the ${p.sliderSquare} ${p.sliderPiece} onto the ${p.targetSquare} ${p.targetPiece}.`,
+      };
+    },
   },
 
   fork: {
-    warm: (p) => ({
-      headline: 'Double attack',
-      body: `Sneaky tactic! ${p.playedMove} forks both the ${p.targetPiece} on ${p.targetSquare} and the ${p.secondTargetPiece} on ${p.secondTargetSquare} at the same time.`,
-    }),
-    direct: (p) => ({
-      headline: 'Fork',
-      body: `${p.playedMove} attacks the ${p.targetSquare} ${p.targetPiece} and ${p.secondTargetSquare} ${p.secondTargetPiece}.`,
-    }),
+    warm: (p, grade) => {
+      if (!isPositiveGrade(grade)) {
+        return {
+          headline: 'Fork attempt missed something',
+          body: `${p.playedMove} attacks both the ${p.targetPiece} on ${p.targetSquare} and the ${p.secondTargetPiece} on ${p.secondTargetSquare}${strongerTail(p.bestMove)}`,
+        };
+      }
+      return {
+        headline: 'Double attack',
+        body: `Sneaky tactic! ${p.playedMove} forks both the ${p.targetPiece} on ${p.targetSquare} and the ${p.secondTargetPiece} on ${p.secondTargetSquare} at the same time.`,
+      };
+    },
+    direct: (p, grade) => {
+      if (!isPositiveGrade(grade)) {
+        return {
+          headline: 'Fork (suboptimal)',
+          body: `Forks ${p.targetSquare} ${p.targetPiece} and ${p.secondTargetSquare} ${p.secondTargetPiece}${directStrongerTail(p.bestMove)}`,
+        };
+      }
+      return {
+        headline: 'Fork',
+        body: `${p.playedMove} attacks the ${p.targetSquare} ${p.targetPiece} and ${p.secondTargetSquare} ${p.secondTargetPiece}.`,
+      };
+    },
   },
 
   pin: {
-    warm: (p) => ({
-      headline: 'Pinning a defender',
-      body: `Nice idea—${p.playedMove} pins the ${p.pinnedPiece} on ${p.pinnedSquare} to the ${p.behindPiece} on ${p.behindSquare}. If it moves, the ${p.behindPiece} falls.`,
-    }),
-    direct: (p) => ({
-      headline: 'Pin',
-      body: `${p.playedMove} locks the ${p.pinnedSquare} ${p.pinnedPiece} to the ${p.behindSquare} ${p.behindPiece}.`,
-    }),
+    warm: (p, grade) => {
+      if (!isPositiveGrade(grade)) {
+        return {
+          headline: 'Pin falls slightly short',
+          body: `${p.playedMove} tries to pin the ${p.pinnedPiece} on ${p.pinnedSquare} to the ${p.behindPiece} on ${p.behindSquare}${strongerTail(p.bestMove)}`,
+        };
+      }
+      return {
+        headline: 'Pinning a defender',
+        body: `Nice idea—${p.playedMove} pins the ${p.pinnedPiece} on ${p.pinnedSquare} to the ${p.behindPiece} on ${p.behindSquare}. If it moves, the ${p.behindPiece} falls.`,
+      };
+    },
+    direct: (p, grade) => {
+      if (!isPositiveGrade(grade)) {
+        return {
+          headline: 'Pin (suboptimal)',
+          body: `Pin on ${p.pinnedSquare} ${p.pinnedPiece}${directStrongerTail(p.bestMove)}`,
+        };
+      }
+      return {
+        headline: 'Pin',
+        body: `${p.playedMove} locks the ${p.pinnedSquare} ${p.pinnedPiece} to the ${p.behindSquare} ${p.behindPiece}.`,
+      };
+    },
   },
 
   skewer: {
-    warm: (p) => ({
-      headline: 'Sharp skewer',
-      body: `Great skewer! ${p.playedMove} forces the ${p.targetPiece} on ${p.targetSquare} aside so you can pick up the ${p.behindPiece} on ${p.behindSquare} right behind it.`,
-    }),
-    direct: (p) => ({
-      headline: 'Skewer',
-      body: `${p.playedMove} drives the ${p.targetSquare} ${p.targetPiece} away to target the ${p.behindSquare} ${p.behindPiece}.`,
-    }),
+    warm: (p, grade) => {
+      if (!isPositiveGrade(grade)) {
+        return {
+          headline: 'Skewer came up short',
+          body: `${p.playedMove} tries to skewer the ${p.targetPiece} on ${p.targetSquare} and the ${p.behindPiece} on ${p.behindSquare}${strongerTail(p.bestMove)}`,
+        };
+      }
+      return {
+        headline: 'Sharp skewer',
+        body: `Great skewer! ${p.playedMove} forces the ${p.targetPiece} on ${p.targetSquare} aside so you can pick up the ${p.behindPiece} on ${p.behindSquare} right behind it.`,
+      };
+    },
+    direct: (p, grade) => {
+      if (!isPositiveGrade(grade)) {
+        return {
+          headline: 'Skewer (suboptimal)',
+          body: `Skewer on ${p.targetSquare} ${p.targetPiece}${directStrongerTail(p.bestMove)}`,
+        };
+      }
+      return {
+        headline: 'Skewer',
+        body: `${p.playedMove} drives the ${p.targetSquare} ${p.targetPiece} away to target the ${p.behindSquare} ${p.behindPiece}.`,
+      };
+    },
   },
 
   removing_defender: {
-    warm: (p) => ({
-      headline: 'Clearing away the guard',
-      body: `Smart tactic—${p.playedMove} eliminates the ${p.defenderPiece} guarding the ${p.targetPiece} on ${p.targetSquare}, leaving it ready to win next.`,
-    }),
-    direct: (p) => ({
-      headline: 'Removes the defender',
-      body: `${p.playedMove} clears the guard on the ${p.targetSquare} ${p.targetPiece}.`,
-    }),
+    warm: (p, grade) => {
+      if (!isPositiveGrade(grade)) {
+        return {
+          headline: 'Trade came up short',
+          body: `${p.playedMove} clears the ${p.defenderPiece} guarding the ${p.targetPiece} on ${p.targetSquare}${strongerTail(p.bestMove)}`,
+        };
+      }
+      return {
+        headline: 'Clearing away the guard',
+        body: `Smart tactic—${p.playedMove} eliminates the ${p.defenderPiece} guarding the ${p.targetPiece} on ${p.targetSquare}, leaving it ready to win next.`,
+      };
+    },
+    direct: (p, grade) => {
+      if (!isPositiveGrade(grade)) {
+        return {
+          headline: 'Removes defender (suboptimal)',
+          body: `Clears guard on ${p.targetSquare} ${p.targetPiece}${directStrongerTail(p.bestMove)}`,
+        };
+      }
+      return {
+        headline: 'Removes the defender',
+        body: `${p.playedMove} clears the guard on the ${p.targetSquare} ${p.targetPiece}.`,
+      };
+    },
   },
 
   hanging_piece: {
@@ -250,14 +349,30 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
   },
 
   passed_pawn_push: {
-    warm: (p) => ({
-      headline: 'Dangerous passed pawn',
-      body: `Big push! Your pawn on ${p.pawnSquare} has no enemy pawns left to block it—it is marching straight toward promotion.`,
-    }),
-    direct: (p) => ({
-      headline: 'Passed pawn push',
-      body: `Passed pawn: ${p.pawnSquare} advances with no opposing pawns in front.`,
-    }),
+    warm: (p, grade) => {
+      if (!isPositiveGrade(grade)) {
+        return {
+          headline: 'Passed pawn pushed too soon',
+          body: `Your pawn on ${p.pawnSquare} is passed, though pushing it now rushed things${strongerTail(p.bestMove)}`,
+        };
+      }
+      return {
+        headline: 'Dangerous passed pawn',
+        body: `Big push! Your pawn on ${p.pawnSquare} has no enemy pawns left to block it—it is marching straight toward promotion.`,
+      };
+    },
+    direct: (p, grade) => {
+      if (!isPositiveGrade(grade)) {
+        return {
+          headline: 'Passed pawn (suboptimal)',
+          body: `Passed pawn on ${p.pawnSquare}${directStrongerTail(p.bestMove)}`,
+        };
+      }
+      return {
+        headline: 'Passed pawn push',
+        body: `Passed pawn: ${p.pawnSquare} advances with no opposing pawns in front.`,
+      };
+    },
   },
 
   early_castling: {

@@ -791,8 +791,18 @@ export function detectTopMotif(ctx: MotifContext): TacticalMotif {
     };
   }
 
-  // For positive/neutral moves, celebrate tactical motifs the player FOUND
+  // For positive/neutral moves (and inaccuracies so we can reframe honestly), check tactical motifs
   if (ctx.grade !== 'blunder' && ctx.grade !== 'mistake') {
+    const withBest = (motif: TacticalMotif): TacticalMotif => ({
+      ...motif,
+      params: {
+        ...motif.params,
+        bestMove: motif.params.bestMove ?? bestSan,
+        side: motif.params.side ?? side,
+        opponentSide: motif.params.opponentSide ?? opponentSide,
+      },
+    });
+
     const discovered = detectDiscoveredAttack(
       ctx.fenBefore,
       ctx.fenAfter,
@@ -801,19 +811,19 @@ export function detectTopMotif(ctx: MotifContext): TacticalMotif {
       ctx.side,
       ctx.san
     );
-    if (discovered) return discovered;
+    if (discovered) return withBest(discovered);
 
     const fork = detectFork(ctx.fenAfter, ctx.to, ctx.side, ctx.san);
-    if (fork) return fork;
+    if (fork) return withBest(fork);
 
     const pin = detectPinOrSkewer(ctx.fenAfter, ctx.to, ctx.side, ctx.san, 'pin');
-    if (pin) return pin;
+    if (pin) return withBest(pin);
 
     const skewer = detectPinOrSkewer(ctx.fenAfter, ctx.to, ctx.side, ctx.san, 'skewer');
-    if (skewer) return skewer;
+    if (skewer) return withBest(skewer);
 
     const removing = detectRemovingDefender(ctx);
-    if (removing) return removing;
+    if (removing) return withBest(removing);
   }
 
   // PRIORITY 3: Material Swings (Hanging Piece → Missed Capture)

@@ -10,6 +10,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import type { GameReview, RescueState, VoiceMode } from '../types';
+import type { BoardThemeId, PieceSetId } from '../data/appearance';
 import { GRADE_META } from '../analysis/grading';
 import { pieceName } from '../tactics/see';
 import { compareScores, scoreForSide } from '../analysis/winChance';
@@ -24,12 +25,16 @@ import { SummaryPanel } from './SummaryPanel';
 interface ReviewWorkspaceProps {
   review: GameReview;
   voice: VoiceMode;
+  pieceSet: PieceSetId;
+  boardTheme: BoardThemeId;
   onNewGame: () => void;
 }
 
 export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   review,
   voice,
+  pieceSet,
+  boardTheme,
   onNewGame,
 }) => {
   const [currentPly, setCurrentPly] = useState<number>(0);
@@ -435,6 +440,8 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               <ChessBoard
                 fen={displayFen}
                 flipped={flipped}
+                pieceSet={pieceSet}
+                boardTheme={boardTheme}
                 lastMove={displayLastMove}
                 lastMoveGrade={displayGrade}
                 arrows={arrows}

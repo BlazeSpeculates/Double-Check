@@ -13,6 +13,13 @@ import { getGameOpeningName, matchOpeningBook } from '../data/openingBook';
 import { generateCoaching } from '../coach/coachEngine';
 
 /**
+ * Ensures castling notation always uses capital letter O (O-O / O-O-O), never digit zero.
+ */
+export function normalizeCastlingNotation(san: string): string {
+  return san.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
+}
+
+/**
  * Converts a sequence of UCI moves from `startFen` into SAN moves (stopping safely if invalid).
  */
 export function uciLineToSan(startFen: string, uciMoves: string[], maxMoves = 5): string[] {
@@ -28,7 +35,7 @@ export function uciLineToSan(startFen: string, uciMoves: string[], maxMoves = 5)
         promotion: uci.length >= 5 ? (uci[4] as PieceSymbol) : undefined,
       });
       if (!m) break;
-      sans.push(m.san);
+      sans.push(normalizeCastlingNotation(m.san));
     } catch {
       break;
     }
@@ -149,11 +156,22 @@ export function buildGameReview(
       movedSamePieceBefore,
     });
 
-    // Build "Show Me Why" PV playback (2–4 follow-up moves)
+    // Build "Show Me Why" PV playback (2–4 follow-up moves) with dynamic grade-appropriate label
     let showMeWhy: AnalyzedMove['showMeWhy'] = null;
-    const isBadMove = grade === 'mistake' || grade === 'blunder' || grade === 'inaccuracy' || grade === 'miss';
-    if (isBadMove && pvAfter[0]?.uciMoves.length) {
-      // Show how the opponent punishes the played move (starts from fenAfter)
+    if (grade === 'miss' && pvBefore[0]?.uciMoves.length) {
+      // Missed opportunity: show the winning line starting right before the played move
+      const uciSlice = pvBefore[0].uciMoves.slice(0, 4);
+      const sanSlice = uciLineToSan(ply.fenBefore, uciSlice, 4);
+      if (sanSlice.length >= 1) {
+        showMeWhy = {
+          startFen: ply.fenBefore,
+          label: 'winning_line',
+          uciMoves: uciSlice.slice(0, sanSlice.length),
+          sanMoves: sanSlice,
+        };
+      }
+    } else if ((grade === 'mistake' || grade === 'blunder') && pvAfter[0]?.uciMoves.length) {
+      // Mistake / Blunder: show how the opponent punishes the played move (starts from fenAfter)
       const uciSlice = pvAfter[0].uciMoves.slice(0, 4);
       const sanSlice = uciLineToSan(ply.fenAfter, uciSlice, 4);
       if (sanSlice.length >= 1) {
@@ -164,14 +182,27 @@ export function buildGameReview(
           sanMoves: sanSlice,
         };
       }
+    } else if (grade === 'inaccuracy' && pvAfter[0]?.uciMoves.length) {
+      // Inaccuracy: show neutral engine follow-up from after the move
+      const uciSlice = pvAfter[0].uciMoves.slice(0, 4);
+      const sanSlice = uciLineToSan(ply.fenAfter, uciSlice, 4);
+      if (sanSlice.length >= 1) {
+        showMeWhy = {
+          startFen: ply.fenAfter,
+          label: 'engine_followup',
+          uciMoves: uciSlice.slice(0, sanSlice.length),
+          sanMoves: sanSlice,
+        };
+      }
     } else if (pvBefore[0]?.uciMoves.length >= 2) {
-      // Show the best continuation from before the move (playing out the idea)
+      // Quiet or positive move: best line on top grades, engine follow-up on quiet moves
       const uciSlice = pvBefore[0].uciMoves.slice(0, 4);
       const sanSlice = uciLineToSan(ply.fenBefore, uciSlice, 4);
       if (sanSlice.length >= 2) {
+        const isTopGrade = grade === 'brilliant' || grade === 'great' || grade === 'best';
         showMeWhy = {
           startFen: ply.fenBefore,
-          label: 'best_line',
+          label: isTopGrade ? 'best_line' : 'engine_followup',
           uciMoves: uciSlice.slice(0, sanSlice.length),
           sanMoves: sanSlice,
         };

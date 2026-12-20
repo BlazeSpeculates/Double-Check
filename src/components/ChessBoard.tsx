@@ -3,6 +3,14 @@ import { Chess, type Square } from 'chess.js';
 import { ChessPiece } from './ChessPieces';
 import type { MoveGrade } from '../types';
 import { GRADE_META } from '../analysis/grading';
+import {
+  DEFAULT_BOARD_THEME,
+  DEFAULT_PIECE_SET,
+  getBoardThemeOption,
+  type BoardThemeId,
+  type PieceSetId,
+} from '../data/appearance';
+import { GradeGlyphSvg } from './GradeBadge';
 
 export interface BoardArrow {
   from: string;
@@ -13,6 +21,8 @@ export interface BoardArrow {
 interface ChessBoardProps {
   fen: string;
   flipped?: boolean;
+  pieceSet?: PieceSetId;
+  boardTheme?: BoardThemeId;
   lastMove?: { from: string; to: string } | null;
   lastMoveGrade?: MoveGrade | null;
   arrows?: BoardArrow[];
@@ -26,19 +36,28 @@ interface ChessBoardProps {
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
 
-function squareToViewBoxCenter(sq: string, flipped: boolean): [number, number] | null {
+function squareToGridPosition(sq: string, flipped: boolean): { col: number; row: number } | null {
   if (!sq || sq.length < 2) return null;
   const f = FILES.indexOf(sq[0]);
   const r = RANKS.indexOf(sq[1]);
   if (f < 0 || r < 0) return null;
-  const col = flipped ? 7 - f : f;
-  const row = flipped ? 7 - r : r;
-  return [col * 12.5 + 6.25, row * 12.5 + 6.25];
+  return {
+    col: flipped ? 7 - f : f,
+    row: flipped ? 7 - r : r,
+  };
+}
+
+function squareToViewBoxCenter(sq: string, flipped: boolean): [number, number] | null {
+  const pos = squareToGridPosition(sq, flipped);
+  if (!pos) return null;
+  return [pos.col * 12.5 + 6.25, pos.row * 12.5 + 6.25];
 }
 
 export const ChessBoard: React.FC<ChessBoardProps> = ({
   fen,
   flipped = false,
+  pieceSet = DEFAULT_PIECE_SET,
+  boardTheme = DEFAULT_BOARD_THEME,
   lastMove = null,
   lastMoveGrade = null,
   arrows = [],
@@ -47,6 +66,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   onUserMove,
 }) => {
   const [selectedSq, setSelectedSq] = useState<string | null>(null);
+  const theme = getBoardThemeOption(boardTheme);
 
   const boardState = useMemo(() => {
     try {
@@ -123,18 +143,31 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   const displayFiles = flipped ? [...FILES].reverse() : FILES;
 
   const badgeMeta = lastMoveGrade ? GRADE_META[lastMoveGrade] : null;
-  const badgeCenter =
-    lastMove && badgeMeta ? squareToViewBoxCenter(lastMove.to, flipped) : null;
+  const badgePos =
+    lastMove && badgeMeta ? squareToGridPosition(lastMove.to, flipped) : null;
+
+  // Keep badge tucked neatly into the top-right corner of destination square,
+  // clamped slightly inward on edge rank/file squares so it never clips.
+  const badgeStyle: React.CSSProperties | null = badgePos
+    ? {
+        left: `${Math.min(97.2, badgePos.col * 12.5 + 11.4)}%`,
+        top: `${Math.max(2.8, badgePos.row * 12.5 + 1.1)}%`,
+        transform: 'translate(-50%, -50%)',
+        backgroundColor: badgeMeta!.color,
+      }
+    : null;
 
   return (
     <div
       className="relative w-full aspect-square select-none rounded-md overflow-hidden shadow-lg"
       style={{
-        border: '3px solid #2C251E',
+        border: `3px solid ${theme.border}`,
         boxShadow: '0 10px 30px rgba(0, 0, 0, 0.45)',
       }}
       data-testid="chessboard"
       data-fen={fen}
+      data-piece-set={pieceSet}
+      data-board-theme={boardTheme}
     >
       {/* 8x8 Square Grid */}
       <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
@@ -154,8 +187,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
             const isLegalCapture = legalTargets.get(sq) === true;
             const isCheckKing = boardState.checkKingSq === sq;
 
-            const baseBg = isLight ? '#F0D9B5' : '#B58863';
-            const coordColor = isLight ? '#8E6A47' : '#F0D9B5';
+            const baseBg = isLight ? theme.lightBg : theme.darkBg;
+            const texture = isLight ? theme.textureLight : theme.textureDark;
+            const coordColor = isLight ? theme.lightCoord : theme.darkCoord;
 
             return (
               <button
@@ -167,16 +201,17 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 className={`relative w-full h-full flex items-center justify-center p-0 m-0 border-0 transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D4A24C] ${
                   interactive ? 'cursor-pointer' : 'cursor-default'
                 }`}
-                style={{ backgroundColor: baseBg }}
+                style={{
+                  backgroundColor: baseBg,
+                  backgroundImage: texture,
+                }}
               >
-                {/* Last move subtle warm highlight */}
+                {/* Last move theme-harmonized highlight */}
                 {(isLastFrom || isLastTo) && (
                   <span
                     className="absolute inset-0 pointer-events-none"
                     style={{
-                      backgroundColor: isLight
-                        ? 'rgba(218, 178, 72, 0.42)'
-                        : 'rgba(218, 178, 72, 0.36)',
+                      backgroundColor: isLight ? theme.lastMoveLight : theme.lastMoveDark,
                     }}
                   />
                 )}
@@ -185,7 +220,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 {isSelected && (
                   <span
                     className="absolute inset-0 pointer-events-none"
-                    style={{ backgroundColor: 'rgba(74, 222, 128, 0.38)' }}
+                    style={{ backgroundColor: 'rgba(74, 222, 128, 0.36)' }}
                   />
                 )}
 
@@ -208,7 +243,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 {/* Coordinates (clean, unobtrusive) */}
                 {colIdx === 0 && (
                   <span
-                    className="absolute top-[3px] left-[4px] text-[10px] leading-none font-mono font-semibold pointer-events-none"
+                    className="absolute top-[2px] left-[3px] text-[9px] sm:text-[10px] leading-none font-mono font-semibold pointer-events-none"
                     style={{ color: coordColor }}
                     aria-hidden="true"
                   >
@@ -217,7 +252,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 )}
                 {rowIdx === 7 && (
                   <span
-                    className="absolute bottom-[2px] right-[4px] text-[10px] leading-none font-mono font-semibold pointer-events-none"
+                    className="absolute bottom-[2px] right-[3px] text-[9px] sm:text-[10px] leading-none font-mono font-semibold pointer-events-none"
                     style={{ color: coordColor }}
                     aria-hidden="true"
                   >
@@ -225,10 +260,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                   </span>
                 )}
 
-                {/* Chess piece */}
+                {/* Chess piece (local vector SVG) */}
                 {piece && (
-                  <span className="relative z-10 w-[82%] h-[82%] flex items-center justify-center pointer-events-none">
-                    <ChessPiece color={piece.color} type={piece.type} />
+                  <span className="relative z-10 w-[84%] h-[84%] flex items-center justify-center pointer-events-none">
+                    <ChessPiece color={piece.color} type={piece.type} pieceSet={pieceSet} />
                   </span>
                 )}
 
@@ -251,7 +286,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         )}
       </div>
 
-      {/* SVG Arrow & Last-Move Grade Badge Overlay */}
+      {/* Slim SVG Arrow Overlay (rendered behind tucked corner badges) */}
       <svg
         viewBox="0 0 100 100"
         className="absolute inset-0 w-full h-full pointer-events-none z-20"
@@ -260,33 +295,33 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         <defs>
           <marker
             id="dc-arrow-green"
-            markerWidth="2.8"
-            markerHeight="2.8"
-            refX="1.6"
-            refY="1.4"
+            markerWidth="2.45"
+            markerHeight="2.45"
+            refX="1.4"
+            refY="1.225"
             orient="auto"
           >
-            <path d="M0,0 L2.8,1.4 L0,2.8 Z" fill="#22C55E" />
+            <path d="M0,0 L2.45,1.225 L0,2.45 Z" fill="#22C55E" />
           </marker>
           <marker
             id="dc-arrow-red"
-            markerWidth="2.8"
-            markerHeight="2.8"
-            refX="1.6"
-            refY="1.4"
+            markerWidth="2.45"
+            markerHeight="2.45"
+            refX="1.4"
+            refY="1.225"
             orient="auto"
           >
-            <path d="M0,0 L2.8,1.4 L0,2.8 Z" fill="#EF4444" />
+            <path d="M0,0 L2.45,1.225 L0,2.45 Z" fill="#EF4444" />
           </marker>
           <marker
             id="dc-arrow-gold"
-            markerWidth="2.8"
-            markerHeight="2.8"
-            refX="1.6"
-            refY="1.4"
+            markerWidth="2.45"
+            markerHeight="2.45"
+            refX="1.4"
+            refY="1.225"
             orient="auto"
           >
-            <path d="M0,0 L2.8,1.4 L0,2.8 Z" fill="#EAB308" />
+            <path d="M0,0 L2.45,1.225 L0,2.45 Z" fill="#EAB308" />
           </marker>
         </defs>
 
@@ -300,9 +335,8 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           const dy = y2 - y1;
           const dist = Math.hypot(dx, dy);
           if (dist < 1) return null;
-          // Trim cleanly past piece edges so arrowheads & shafts never obscure piece silhouettes
-          const trimEnd = 3.5;
-          const trimStart = Math.min(4.2, dist * 0.28);
+          const trimEnd = 3.6;
+          const trimStart = Math.min(4.4, dist * 0.28);
           const sx = x1 + (dx / dist) * trimStart;
           const sy = y1 + (dy / dist) * trimStart;
           const ex = x2 - (dx / dist) * trimEnd;
@@ -329,42 +363,30 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               x2={ex}
               y2={ey}
               stroke={strokeColor}
-              strokeWidth="1.85"
+              strokeWidth="1.5"
               strokeLinecap="round"
-              opacity="0.78"
+              opacity="0.80"
               markerEnd={markerId}
             />
           );
         })}
-
-        {/* Corner grade badge on the destination square of the reviewed move */}
-        {badgeCenter && badgeMeta && lastMoveGrade !== 'book' && (
-          <g
-            transform={`translate(${Math.min(93.8, badgeCenter[0] + 4.3)}, ${Math.max(6.2, badgeCenter[1] - 4.3)})`}
-          >
-            <circle
-              cx="0"
-              cy="0"
-              r="3.6"
-              fill={badgeMeta.color}
-              stroke="#121518"
-              strokeWidth="0.65"
-            />
-            <text
-              x="0"
-              y="0.15"
-              textAnchor="middle"
-              dominantBaseline="central"
-              fontSize={badgeMeta.symbol.length > 1 ? '3.3' : '4.0'}
-              fontWeight="800"
-              fontFamily="JetBrains Mono, monospace"
-              fill="#121518"
-            >
-              {badgeMeta.symbol}
-            </text>
-          </g>
-        )}
       </svg>
+
+      {/* Tucked circular corner grade badge (above arrows, responsive smaller diameter on mobile) */}
+      {badgeStyle && badgeMeta && lastMoveGrade && (
+        <div
+          className="absolute z-30 pointer-events-none flex items-center justify-center rounded-full w-[18px] h-[18px] sm:w-[22px] sm:h-[22px] shadow-md"
+          style={{
+            ...badgeStyle,
+            border: '1.5px solid rgba(18, 21, 24, 0.85)',
+            boxShadow: '0 2px 5px rgba(0, 0, 0, 0.45)',
+          }}
+          data-testid="board-grade-badge"
+          aria-hidden="true"
+        >
+          <GradeGlyphSvg grade={lastMoveGrade} className="w-[82%] h-[82%]" />
+        </div>
+      )}
     </div>
   );
 };

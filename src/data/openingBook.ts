@@ -11,9 +11,44 @@ export interface OpeningEntry {
 export const OPENING_BOOK: OpeningEntry[] = [
   // Open Games (1. e4 e5)
   {
+    name: 'Italian Game: Giuoco Pianissimo',
+    eco: 'C50',
+    moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'Nc3', 'Nf6', 'd3', 'd6'],
+  },
+  {
+    name: 'Italian Game: Giuoco Pianissimo',
+    eco: 'C50',
+    moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'd3', 'Nf6', 'Nc3', 'd6'],
+  },
+  {
+    name: 'Italian Game: Giuoco Piano (c3)',
+    eco: 'C53',
+    moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'c3', 'Nf6', 'd3', 'd6'],
+  },
+  {
+    name: 'Italian Game: Giuoco Pianissimo',
+    eco: 'C50',
+    moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'd3', 'd6', 'c3', 'Nf6'],
+  },
+  {
+    name: 'Italian Game: Giuoco Piano',
+    eco: 'C50',
+    moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'O-O', 'Nf6', 'd3', 'd6'],
+  },
+  {
+    name: 'Italian Game: Giuoco Piano',
+    eco: 'C50',
+    moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'Nc3', 'd6', 'd3', 'Nf6'],
+  },
+  {
     name: 'Italian Game: Giuoco Piano',
     eco: 'C50',
     moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'],
+  },
+  {
+    name: 'Italian Game: Two Knights Defense',
+    eco: 'C55',
+    moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'd3', 'Bc5', 'Nc3', 'd6'],
   },
   {
     name: 'Italian Game: Two Knights Defense',
@@ -64,6 +99,11 @@ export const OPENING_BOOK: OpeningEntry[] = [
     name: 'Vienna Game',
     eco: 'C25',
     moves: ['e4', 'e5', 'Nc3'],
+  },
+  {
+    name: "Bishop's Opening",
+    eco: 'C23',
+    moves: ['e4', 'e5', 'Bc4'],
   },
   // Semi-Open Games
   {

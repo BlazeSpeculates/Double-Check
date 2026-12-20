@@ -1,7 +1,7 @@
 import React from 'react';
 import { Eye, Lightbulb, Play, RotateCcw, CheckCircle2, ArrowRight } from 'lucide-react';
 import type { AnalyzedMove, EvalScore, RescueState, VoiceMode } from '../types';
-import { formatEval } from '../analysis/winChance';
+import { formatEval, scoreForSide } from '../analysis/winChance';
 import { GRADE_META } from '../analysis/grading';
 import { GradeBadge } from './GradeBadge';
 import { getRescuePrompt, getRescueSolvedCopy } from '../coach/coachEngine';
@@ -195,7 +195,24 @@ export const CoachCard: React.FC<CoachCardProps> = ({
   const solvedBanner = rescueState?.status === 'solved' ? getRescueSolvedCopy()[voice] : null;
   const pvAvailable = move.showMeWhy !== null && move.showMeWhy.sanMoves.length > 0;
   const pvLabelPrefix =
-    move.showMeWhy?.label === 'punishment_line' ? 'Punishment line' : 'Best line';
+    move.showMeWhy?.label === 'punishment_line'
+      ? 'Punishment line'
+      : move.showMeWhy?.label === 'winning_line'
+        ? 'Winning line'
+        : move.showMeWhy?.label === 'engine_followup'
+          ? 'Engine follow-up'
+          : 'Best line';
+
+  const beforeForMover = scoreForSide(move.evalBefore, move.side);
+  const afterForMover = scoreForSide(move.evalAfter, move.side);
+  const droppedForcedMate =
+    typeof beforeForMover.mate === 'number' &&
+    beforeForMover.mate > 0 &&
+    !(typeof afterForMover.mate === 'number' && afterForMover.mate > 0);
+  const roundedDrop = Math.max(1, Math.round(move.deltaWinPct));
+  const winDropLabel = droppedForcedMate
+    ? 'drops forced mate'
+    : `−${roundedDrop}% win chance`;
 
   return (
     <div
@@ -206,7 +223,7 @@ export const CoachCard: React.FC<CoachCardProps> = ({
       {/* Solved confirmation strip */}
       {solvedBanner && (
         <div
-          className="flex items-center gap-2 text-xs font-semibold text-[#4ADE80] bg-[#4ADE80]/10 border border-[#4ADE80]/25 rounded-lg px-3 py-2"
+          className="flex items-center gap-2 text-xs font-semibold text-[#96bc4b] bg-[#96bc4b]/10 border border-[#96bc4b]/25 rounded-lg px-3 py-2"
           data-testid="rescue-solved"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -242,14 +259,14 @@ export const CoachCard: React.FC<CoachCardProps> = ({
           move.grade === 'mistake' ||
           move.grade === 'miss' ||
           move.grade === 'blunder') && (
-          <div className="flex items-center gap-2 text-xs text-[#9AA4B2]">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#9AA4B2]">
             <span>Best move:</span>
-            <span className="font-mono font-semibold text-[#4ADE80]">{move.bestMoveSan}</span>
-            {move.deltaWinPct > 0 && (
+            <span className="font-mono font-semibold text-[#96bc4b]">{move.bestMoveSan}</span>
+            {(droppedForcedMate || move.deltaWinPct > 0) && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">
-                  −{move.deltaWinPct.toFixed(1)}% win chance
+                <span className="font-mono tabular-nums" data-testid="win-drop-label">
+                  {winDropLabel}
                 </span>
               </>
             )}

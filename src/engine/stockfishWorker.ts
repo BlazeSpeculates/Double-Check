@@ -12,9 +12,48 @@ import { normalizeScoreToWhite } from '../analysis/winChance';
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   depth: 12,
-  movetimeMs: 450,
+  movetimeMs: 1000,
   multipv: 2,
 };
+
+/**
+ * Selects consistent MultiPV lines from collected depth buckets, preferring
+ * the highest depth that produced a full multipv 1 line and aligning secondary
+ * lines to the same depth whenever available (avoiding shallow depth 1-3 noise).
+ */
+export function selectConsistentMultiPvLines(
+  byDepth: Map<number, Map<number, PVLine>>,
+  expectedMultiPv: number
+): { lines: PVLine[]; depth: number } {
+  const depths = Array.from(byDepth.keys()).sort((a, b) => b - a);
+  if (depths.length === 0) return { lines: [], depth: 0 };
+
+  // Prefer the deepest depth that completed all requested MultiPV lines cleanly
+  for (const d of depths) {
+    const bucket = byDepth.get(d);
+    if (bucket && bucket.has(1) && bucket.size >= Math.min(expectedMultiPv, 2)) {
+      const lines = Array.from(bucket.values()).sort((a, b) => a.multipv - b.multipv);
+      return { lines, depth: d };
+    }
+  }
+
+  // Otherwise take the deepest bucket that has multipv 1, supplementing pv2 from the latest completed depth
+  const bestDepth = depths.find((d) => byDepth.get(d)?.has(1)) ?? depths[0];
+  const merged = new Map<number, PVLine>();
+  const topBucket = byDepth.get(bestDepth);
+  if (topBucket) {
+    for (const [k, v] of topBucket.entries()) merged.set(k, v);
+  }
+  for (const d of depths) {
+    const bucket = byDepth.get(d);
+    if (!bucket) continue;
+    for (const [k, v] of bucket.entries()) {
+      if (!merged.has(k)) merged.set(k, v);
+    }
+  }
+  const lines = Array.from(merged.values()).sort((a, b) => a.multipv - b.multipv);
+  return { lines, depth: bestDepth };
+}
 
 interface ParsedInfoLine {
   depth: number;
@@ -199,7 +238,7 @@ export class StockfishAnalyzer {
     if (!worker) throw new Error('Stockfish worker is unavailable');
 
     return new Promise((resolve, reject) => {
-      const byMultiPv = new Map<number, PVLine>();
+      const byDepth = new Map<number, Map<number, PVLine>>();
       let bestDepth = 0;
       let finished = false;
 
@@ -208,7 +247,7 @@ export class StockfishAnalyzer {
         if (!finished) {
           worker.postMessage('stop');
         }
-      }, config.movetimeMs + 2500);
+      }, config.movetimeMs + 3000);
 
       this.currentListener = (line: string) => {
         if (finished) return;
@@ -222,16 +261,18 @@ export class StockfishAnalyzer {
 
         if (line.startsWith('info ')) {
           const parsed = parseUciInfoLine(line, sideToMove);
-          if (parsed) {
-            const existing = byMultiPv.get(parsed.multipv);
-            if (!existing || parsed.depth >= existing.depth) {
-              byMultiPv.set(parsed.multipv, {
-                multipv: parsed.multipv,
-                score: parsed.score,
-                depth: parsed.depth,
-                uciMoves: parsed.uciMoves,
-              });
+          if (parsed && parsed.depth >= 1) {
+            let bucket = byDepth.get(parsed.depth);
+            if (!bucket) {
+              bucket = new Map<number, PVLine>();
+              byDepth.set(parsed.depth, bucket);
             }
+            bucket.set(parsed.multipv, {
+              multipv: parsed.multipv,
+              score: parsed.score,
+              depth: parsed.depth,
+              uciMoves: parsed.uciMoves,
+            });
             if (parsed.depth > bestDepth) bestDepth = parsed.depth;
           }
         } else if (line.startsWith('bestmove ')) {
@@ -241,14 +282,16 @@ export class StockfishAnalyzer {
 
           const parts = line.trim().split(/\s+/);
           const rawBest = parts[1] && parts[1] !== '(none)' ? parts[1] : null;
-          const lines = Array.from(byMultiPv.values()).sort((a, b) => a.multipv - b.multipv);
+          const selected = selectConsistentMultiPvLines(byDepth, config.multipv);
+          const lines = selected.lines;
+          const finalDepth = selected.depth || bestDepth;
 
           // If Stockfish finished super fast without emitting a full MultiPV line, synthesize a fallback entry
           if (lines.length === 0 && rawBest) {
             lines.push({
               multipv: 1,
               score: { cp: 0 },
-              depth: bestDepth,
+              depth: finalDepth,
               uciMoves: [rawBest],
             });
           }
@@ -256,7 +299,7 @@ export class StockfishAnalyzer {
           resolve({
             fen,
             lines,
-            depth: bestDepth,
+            depth: finalDepth,
             bestMoveUci: rawBest ?? lines[0]?.uciMoves[0] ?? null,
           });
         }
