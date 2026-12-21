@@ -132,10 +132,10 @@ export function formatEval(whiteNormalized: EvalScore, checkmateWinner?: Side | 
  * Computes average move accuracy % from per-move win-chance deltas (0..100).
  * Uses a smooth retention curve calibrated so:
  * - 0% win drop -> 100% accuracy
- * - 2% win drop -> ~93% accuracy
- * - 5% win drop -> ~83% accuracy
- * - 10% win drop -> ~69% accuracy
- * - 20% win drop -> ~48% accuracy
+ * - 2% win drop -> ~91% accuracy
+ * - 5% win drop -> ~80% accuracy
+ * - 10% win drop -> ~64% accuracy
+ * - 20% win drop -> ~40% accuracy
  */
 export function moveAccuracyFromDelta(deltaWinPct: number): number {
   const d = Math.max(0, deltaWinPct);

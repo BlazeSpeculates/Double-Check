@@ -1,10 +1,10 @@
 # Double Check ++
 
-*Your Post-Game Chess Coach* — **v1.2.1** (Lichess-Inspired UI, Chessground, Play vs. Computer, Full-Game Stockfish 19 Lite & CC0 Opening Book)
+*Your Post-Game Chess Coach* — **v1.3.0** (Lichess 10/20/30 Grading, Bigger Play Board, Native Board Drawing, Chessground, Stockfish 19 Lite & CC0 Opening Book)
 
 A fast, minimalist, mobile-friendly chess coach and play workspace that runs **Stockfish 19 Lite** completely locally in your browser—with **zero LLM/AI API calls**, zero accounts, and zero server uploads.
 
-## Features (`v1.2.1`)
+## Features (`v1.3.0`)
 
 - **Clean Upfront Full-Game Stockfish Scan:**
   - Clicking **Review Game** (from Home, a Sample Game, or **Review This Game →** after playing the computer) displays a calm **Scanning Progress Screen** with player matchup, detected Lichess CC0 ECO/opening name, live progress bar (`Analyzing move X of Y...`), and a **Cancel** button that safely aborts the scan and returns to Home or Play.
@@ -12,9 +12,10 @@ A fast, minimalist, mobile-friendly chess coach and play workspace that runs **S
 - **Zero-Flicker Piece Set Preloading:** Silently prefetches all **72 local FOSS piece SVGs** across all 6 bundled piece sets ~300ms after initial page paint (prioritizing the active set and all **Theme** preview silhouettes) so switching sets feels instantaneous.
 - **Lichess-Inspired Minimalist Layout & Navigation:**
   - Compact top bar cleanly separating **`Play`** and **`Review`** with **`Warm | Direct`** voice toggle and **`Theme`** Appearance popover on the right.
+  - **Viewport-Fitted 2-Column Play Board:** On desktop (`>= 1024px`), Play pairs a viewport-sized square board (up to `900px`) with a single `340px` right panel matching the board height—eliminating vertical page scrolling to view the whole board.
   - **Classic 3-Zone Desktop Review:** Left rail (match card, ECO + opening name, White/Black Accuracy %, clickable Evaluation Graph, clickable 9-grade summary grid + **Grade Guide** legend), Center (slim vertical advantage bar + Chessground board), and **Right rail** (pinned Coach Card / 3-Try Rescue + full-height scrollable tabular move list + docked playback bar `|<< < > >>|`, Flip, `Next Key`).
   - **Instant Wheel, Trackpad & Keyboard Navigation:** Native `passive: false` wheel handler (`overscroll-behavior: contain` + `preventDefault`/`stopPropagation` with precomputed per-ply positions and leading-edge accumulation so scrolling over the board never scrolls the webpage), `←` / `→` (previous / next move in Review & Play history), `↑` / `↓` / `Home` / `End` (start / end), `F` (flip board), and `Space` (jump to next key moment).
-- **Official `@lichess-org/chessground` v10.5.0 Board:** Crisp 8px-snapped square grid (`ResizeObserver`), smooth `135ms` piece-sliding animations, drag-and-drop and click/tap-to-move, legal destination dots, last-move highlights, red king-in-check halo, snapping coaching arrows, pawn promotion picker dialog, and tucked corner move-grade badges.
+- **Official `@lichess-org/chessground` v10.5.0 Board + Native Drawing:** Crisp 8px-snapped square grid (`ResizeObserver`), smooth `135ms` piece-sliding animations, drag-and-drop and click/tap-to-move, legal destination dots, last-move highlights, red king-in-check halo, snapping coaching arrows, pawn promotion picker dialog, tucked corner move-grade badges, and Chessground's native desktop right-click arrow/circle drawing (Shift/Ctrl = red, Alt = blue, Alt+Shift = yellow; repeat to erase; left-click or move to clear).
 - **Play vs. Computer (8 Lichess-Style Levels):** Choose White, Random, or Black across 8 levels (*Total Beginner* through *Boss Mode*, weighted `MultiPV` on Levels 1–3 and UCI `Skill Level` `2–20` on Levels 4–8). Includes live opening detection, move history browsing via wheel or clickable move list, **Takeback**, **Flip**, **Resign**, **New Game**, and 1-click **`Review This Game →`** straight into full-game Post-Game Review. No mid-game eval bars or hints.
 - **100% Local Stockfish 19 Lite WASM Engine:** Single-threaded **Stockfish 19 Lite NNUE** (~1.8 MB in `public/stockfish/`) with automatic fallback to Stockfish 10 WASM and pure-JS builds. Requires **no `SharedArrayBuffer`** and **no `COOP`/`COEP` headers**.
 - **Bundled Lichess CC0 Opening Database:** All **3,865 openings** (`public/openings/a.tsv`–`e.tsv`, **3,864 unique positions**, CC0 1.0 Public Domain) compiled into a transposition-safe `O(1)` local FEN lookup (`src/data/lichessOpenings.json`, ~61 KB gzipped) for instant offline ECO + opening names in both Play and Review.
@@ -22,25 +23,28 @@ A fast, minimalist, mobile-friendly chess coach and play workspace that runs **S
   - **Piece sets:** **Classic (Cburnett)** *(default)*, **Merida**, **Chessnut**, **Spatial**, **Celtic**, and **Rhosgfx** (zero non-commercial sets).
   - **Board themes:** **Brown / Wood** *(default)*, **Green**, **Blue**, **Grey**, **Olive**, and **Marble**.
   - **Toggles:** **Show Coordinates** and **Keyboard Hints**.
-- **Deterministic Post-Game Coaching:** **9 clean flat 2D circular move-grade badges** (*Brilliant* `#26c2a3`, *Great* `#6c9bc2`, *Best* `#81b64c`, *Good* `#95b776`, *Book* `#c49e74`, *Inaccuracy* `#f7c631` with crisp `#1f1c18` dark charcoal ink, *Mistake* `#ffa459`, *Miss* `#ff7769`, *Blunder* `#fa412d`), updated sound non-pawn sacrifice **Brilliant** rule (best or ≤2% drop, `eval_after ≥ -50cp` / ≥45% win chance, not already winning over +6, rejecting equal trades), single-legal-move **Best** protection, White/Black Accuracy %, **Warm / Direct** voice toggle, **3-Try Rescue**, and **Show Me Why** animated PV lines.
+- **Lichess-Aligned Deterministic Post-Game Coaching:** **9 clean flat 2D circular move-grade badges** (*Brilliant* `#26c2a3`, *Great* `#6c9bc2`, *Best* `#81b64c`, *Good* `#95b776`, *Book* `#c49e74`, *Inaccuracy* `#f7c631` with crisp `#1f1c18` dark charcoal ink, *Mistake* `#ffa459`, *Miss* `#ff7769`, *Blunder* `#fa412d`). Uses Lichess **10 / 20 / 30** win-chance drop thresholds (*Good* `< 10%`, *Inaccuracy* `10–20%`, *Mistake* `20–30%`, *Blunder* `>= 30%`), a stricter **Great** rule (≥20% PV1–PV2 gap across 30/70 outcome zones, excluding obvious recaptures and `<= 2`-move check escapes), sound non-pawn sacrifice **Brilliant** rule, single-legal-move **Best** protection, White/Black Accuracy %, **Warm / Direct** voice toggle, **3-Try Rescue**, and **Show Me Why** animated PV lines. Compared to `v1.2.1`, grading is more lenient: fewer moves are flagged, **3-Try Rescue** triggers less often, and **Great** moves are rarer and more meaningful.
 
 ## Project Structure
 
 ```text
+docs/
+  spec-wave-1.md      # Original Wave 1 MVP specification
+  specs/              # Release specifications (v1.1.0, v1.2.0, v1.3.0)
 public/
   openings/           # Lichess CC0 opening TSV files (a.tsv - e.tsv) + CC0 notice
   pieces/             # 6 local FOSS vector SVG piece sets (72 SVGs total)
   stockfish/          # Stockfish 19 Lite single-threaded WASM + Stockfish 10 fallbacks + GPL-3.0 notices
 src/
-  version.ts          # Single source of truth for APP_VERSION ("1.2.1")
+  version.ts          # Single source of truth for APP_VERSION ("1.3.0")
   engine/             # Stockfish Web Worker wrapper + upfront full-game scan + 8-level bot config
-  analysis/           # Win-chance math, move grading, accuracy %, PGN parser & review pipeline
+  analysis/           # Win-chance math, Lichess 10/20/30 grading, accuracy %, PGN parser & review pipeline
   tactics/            # SEE helper + deterministic motif detectors + priority selector
   coach/              # Grade-aware Warm/Direct templates + rotating variations + rescue copy
   data/               # Lichess CC0 FEN index (3,864 positions), openingBook utils, 3 sample PGNs, themes & preload
   utils/              # Leading-edge wheel step accumulator & per-ply board state precomputer
   components/         # ChessgroundBoard, AnalysisProgressScreen, PlayScreen, ReviewWorkspace, HomeScreen, AppearancePicker
-  App.tsx             # Lichess-style top bar (Play | Review), Warm|Direct, Theme, scan lifecycle, v1.2.1 footer
+  App.tsx             # Lichess-style top bar (Play | Review), Warm|Direct, Theme, scan lifecycle, v1.3.0 footer
 ```
 
 ## Local Development
@@ -53,7 +57,7 @@ npm run dev
 Run all unit tests (Node built-in test runner via `tsx`):
 
 ```bash
-npx --yes tsx --test src/analysis/winChance.test.ts src/analysis/grading.test.ts src/tactics/motifs.test.ts src/coach/coachEngine.test.ts src/data/sampleGames.test.ts src/v110.test.ts src/v120.test.ts
+npm test
 ```
 
 Type-check and build for production:

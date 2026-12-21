@@ -1,7 +1,18 @@
 import { Chess, type Square } from 'chess.js';
 import type { EvalScore, GradeCounts, MoveGrade, PVLine, Side } from '../types';
-import { compareScores, moveAccuracyFromDelta, scoreForSide, scoreGapCp } from './winChance';
+import { compareScores, moveAccuracyFromDelta, scoreForSide, scoreToWinPct } from './winChance';
 import { computeMoveSEE, isPieceEnPriseAfterMove } from '../tactics/see';
+
+export const GRADE_THRESHOLDS = {
+  inaccuracy: 10,
+  mistake: 20,
+  blunder: 30,
+} as const;
+
+export const GREAT_MIN_GAP = 20;
+export const WINNING_ZONE = 70;
+export const LOSING_ZONE = 30;
+export const MISS_OPPONENT_SWING = 20;
 
 export interface GradeMeta {
   grade: MoveGrade;
@@ -70,7 +81,7 @@ export const GRADE_META: Record<MoveGrade, GradeMeta> = {
     bg: 'rgba(149, 183, 118, 0.15)',
     isKeyMoment: false,
     isRescueCandidate: false,
-    description: 'Solid move with win-chance loss up to 5%.',
+    description: 'Solid move with win-chance loss under 10%.',
   },
   book: {
     grade: 'book',
@@ -92,7 +103,7 @@ export const GRADE_META: Record<MoveGrade, GradeMeta> = {
     bg: 'rgba(247, 198, 49, 0.16)',
     isKeyMoment: true,
     isRescueCandidate: false,
-    description: 'Win-chance loss between 5% and 10%.',
+    description: 'Win-chance loss 10–20%.',
   },
   mistake: {
     grade: 'mistake',
@@ -103,7 +114,7 @@ export const GRADE_META: Record<MoveGrade, GradeMeta> = {
     bg: 'rgba(255, 164, 89, 0.16)',
     isKeyMoment: true,
     isRescueCandidate: true,
-    description: 'Win-chance loss between 10% and 20%.',
+    description: 'Win-chance loss 20–30%.',
   },
   miss: {
     grade: 'miss',
@@ -125,7 +136,7 @@ export const GRADE_META: Record<MoveGrade, GradeMeta> = {
     bg: 'rgba(250, 65, 45, 0.18)',
     isKeyMoment: true,
     isRescueCandidate: true,
-    description: 'Win-chance loss over 20% or allowed a forced checkmate.',
+    description: 'Win-chance loss 30% or more, or allowed a forced checkmate.',
   },
 };
 
@@ -146,6 +157,8 @@ export interface ClassifyMoveInput {
   pvBefore: PVLine[]; // Sorted by multipv (0 = best, 1 = second best)
   /** Opponent's previous move delta (used to recognize a "Miss" when opponent left a winning chance) */
   prevMoveDeltaWinPct?: number;
+  /** Opponent's previous move metadata (used to filter obvious recaptures from Great) */
+  prevMove?: { to: string; wasCapture: boolean };
 }
 
 /**
@@ -177,35 +190,51 @@ export function walksIntoForcedMate(
   return forcedMateAfter && !forcedMateBefore;
 }
 
+function getOutcomeZone(winPct: number): 0 | 1 | 2 {
+  if (winPct <= LOSING_ZONE) return 0; // losing
+  if (winPct >= WINNING_ZONE) return 2; // winning
+  return 1; // equal
+}
+
 /**
- * Checks if PV[0] beats PV[1] by >= 200cp OR >= 20% win-chance swing (Great / Only Move).
+ * Checks if the played top move qualifies as Great (!):
+ * 1. Win% gap between PV1 and PV2 is >= GREAT_MIN_GAP (20).
+ * 2. PV1 is in a strictly better outcome zone (winning >= 70, losing <= 30, else equal) than PV2.
+ * 3. Not an obvious recapture on the square where the opponent just captured.
+ * 4. Not escaping check with <= 2 legal moves.
  */
-export function isOnlyWinningMove(side: Side, pvBefore: PVLine[]): boolean {
+export function isOnlyWinningMove(input: ClassifyMoveInput): boolean {
+  const { side, pvBefore } = input;
   if (pvBefore.length < 2) return false;
   const pv0 = scoreForSide(pvBefore[0].score, side);
   const pv1 = scoreForSide(pvBefore[1].score, side);
   if (compareScores(pv0, pv1) <= 0) return false;
 
-  const cpGap = scoreGapCp(pv0, pv1);
-  if (cpGap >= 200) return true;
+  const w0 = scoreToWinPct(pv0);
+  const w1 = scoreToWinPct(pv1);
+  if (w0 - w1 < GREAT_MIN_GAP) return false;
+  if (getOutcomeZone(w0) <= getOutcomeZone(w1)) return false;
 
-  const w0 =
-    typeof pv0.mate === 'number'
-      ? pv0.mate > 0
-        ? 100
-        : pv0.mate < 0
-          ? 0
-          : 50
-      : 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * (pv0.cp ?? 0))) - 1);
-  const w1 =
-    typeof pv1.mate === 'number'
-      ? pv1.mate > 0
-        ? 100
-        : pv1.mate < 0
-          ? 0
-          : 50
-      : 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * (pv1.cp ?? 0))) - 1);
-  return w0 - w1 >= 20;
+  try {
+    const chess = new Chess(input.fenBefore);
+    if (chess.inCheck() && chess.moves().length <= 2) {
+      return false;
+    }
+    if (input.prevMove?.wasCapture && input.prevMove.to === input.to) {
+      const mv = chess.move({
+        from: input.from as Square,
+        to: input.to as Square,
+        promotion: input.promotion as 'q' | 'r' | 'b' | 'n' | undefined,
+      });
+      if (mv?.captured) {
+        return false;
+      }
+    }
+  } catch {
+    // Ignore parse errors on synthetic FENs
+  }
+
+  return true;
 }
 
 /**
@@ -336,30 +365,27 @@ export function isBrilliantSacrifice(input: ClassifyMoveInput, deltaWinPct?: num
  * Checks whether the player failed to seize a winning opportunity left by the opponent (Miss).
  */
 export function isMissedOpportunity(input: ClassifyMoveInput, deltaWinPct: number): boolean {
-  if (deltaWinPct <= 5) return false;
+  if (deltaWinPct < GRADE_THRESHOLDS.inaccuracy) return false;
   const beforeForMover = scoreForSide(input.evalBeforeWhite, input.side);
   const afterForMover = scoreForSide(input.evalAfterWhite, input.side);
+
+  const afterCp =
+    typeof afterForMover.mate === 'number'
+      ? afterForMover.mate > 0
+        ? 2000
+        : -2000
+      : afterForMover.cp ?? 0;
+  if (afterCp < -120) return false;
 
   const hadForcedMate = typeof beforeForMover.mate === 'number' && beforeForMover.mate > 0;
   const lostForcedMate =
     hadForcedMate && !(typeof afterForMover.mate === 'number' && afterForMover.mate > 0);
-  if (lostForcedMate && deltaWinPct >= 5) return true;
+  if (lostForcedMate) return true;
 
   const hadWinningChance = (beforeForMover.cp ?? -9999) >= 150 || hadForcedMate;
-  const prevSwungToUs = (input.prevMoveDeltaWinPct ?? 0) >= 8;
+  const prevSwungToUs = (input.prevMoveDeltaWinPct ?? 0) >= MISS_OPPONENT_SWING;
 
-  if (hadWinningChance && prevSwungToUs && deltaWinPct >= 8) {
-    const afterCp =
-      typeof afterForMover.mate === 'number'
-        ? afterForMover.mate > 0
-          ? 2000
-          : -2000
-        : afterForMover.cp ?? 0;
-    if (afterCp >= -120) {
-      return true;
-    }
-  }
-  return false;
+  return hadWinningChance && prevSwungToUs;
 }
 
 /**
@@ -391,7 +417,7 @@ export function classifyMove(input: ClassifyMoveInput): {
   const isTopMove = input.bestMoveUci !== null && input.uci === input.bestMoveUci;
 
   if (isTopMove || input.isCheckmate) {
-    if (isOnlyWinningMove(input.side, input.pvBefore)) {
+    if (isOnlyWinningMove(input)) {
       return { grade: 'great', deltaWinPct: 0 };
     }
     return { grade: 'best', deltaWinPct: 0 };
@@ -409,10 +435,10 @@ export function classifyMove(input: ClassifyMoveInput): {
     return { grade: 'miss', deltaWinPct };
   }
 
-  // Pure win-chance drop thresholds (Good absorbs <= 5%)
-  if (deltaWinPct <= 5) return { grade: 'good', deltaWinPct };
-  if (deltaWinPct <= 10) return { grade: 'inaccuracy', deltaWinPct };
-  if (deltaWinPct <= 20) return { grade: 'mistake', deltaWinPct };
+  // Lichess win-chance drop thresholds (boundaries belong to the worse grade)
+  if (deltaWinPct < GRADE_THRESHOLDS.inaccuracy) return { grade: 'good', deltaWinPct };
+  if (deltaWinPct < GRADE_THRESHOLDS.mistake) return { grade: 'inaccuracy', deltaWinPct };
+  if (deltaWinPct < GRADE_THRESHOLDS.blunder) return { grade: 'mistake', deltaWinPct };
   return { grade: 'blunder', deltaWinPct };
 }
 

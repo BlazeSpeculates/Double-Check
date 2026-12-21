@@ -114,6 +114,7 @@ export function buildGameReview(
     const bookName = bookMatch?.name ?? null;
     const isBookMove = bookMatch !== null && isStandardStart;
 
+    const prevPly = i > 0 ? game.plies[i - 1] : undefined;
     const { grade, deltaWinPct } = classifyMove({
       side: ply.side,
       fenBefore: ply.fenBefore,
@@ -130,6 +131,7 @@ export function buildGameReview(
       bestMoveUci,
       pvBefore,
       prevMoveDeltaWinPct: prevDeltaWinPct,
+      prevMove: prevPly ? { to: prevPly.to, wasCapture: Boolean(prevPly.captured) } : undefined,
     });
 
     const movedSamePieceBefore = movedDestinations[ply.side].has(ply.from);

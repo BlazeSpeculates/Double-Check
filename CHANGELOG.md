@@ -4,6 +4,30 @@ All notable changes to **Double Check ++** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-21
+
+### Added
+- **Board Arrow & Circle Drawing (`src/components/ChessgroundBoard.tsx`):** Enabled Chessground's native desktop drawing overlay via `allowDrawing` (`drawable.enabled`, default `true`). Right-click drag draws arrows, right-clicking a square draws circles (with Lichess modifiers: Shift/Ctrl = red, Alt = blue, Alt+Shift = yellow), repeating a shape erases it, and left-clicking or making a move clears drawings—while preserving Review coaching `autoShapes`.
+- **`npm test` Script (`package.json`):** Added `"test": "tsx --test \"src/**/*.test.ts\""` so all unit test suites (including top-level `src/*.test.ts`) run with a single `npm test` command.
+- **Expanded Grading Unit Tests (`src/analysis/grading.test.ts`):** Added threshold boundary tests (`10` / `20` / `30`), 8 Great/Best scenario tests, and 4 Miss rule tests (59 passing tests total).
+
+### Changed
+- **Lichess 10 / 20 / 30 Move Thresholds (`src/analysis/grading.ts`, `src/analysis/winChance.ts`):** Exported `GRADE_THRESHOLDS = { inaccuracy: 10, mistake: 20, blunder: 30 }` with boundary-inclusive (`>=`) classification (*Good* `< 10%`, *Inaccuracy* `10–20%`, *Mistake* `20–30%`, *Blunder* `>= 30%` or forced checkmate), updated `GRADE_META` descriptions, and corrected the example accuracy values in the `moveAccuracyFromDelta` comment (`2% ≈ 91%`, `5% ≈ 80%`, `10% ≈ 64%`, `20% ≈ 40%`).
+- **Stricter Great-Move Rule (`src/analysis/grading.ts`, `src/analysis/reviewPipeline.ts`, `src/tactics/motifs.ts`):** Exported `GREAT_MIN_GAP = 20`, `WINNING_ZONE = 70`, and `LOSING_ZONE = 30`. **Great** now requires a `>= 20` win% gap between PV1 and PV2 (`scoreToWinPct` only), a strictly better outcome zone (`winning >= 70`, `losing <= 30`, else `equal`), no obvious recapture on the opponent's just-captured square (`prevMove`), and no `<= 2`-legal-move escape from check.
+- **Updated Miss Rule (`src/analysis/grading.ts`):** Exported `MISS_OPPONENT_SWING = 20` (up from `8`), requiring `deltaWinPct >= 10`, `evalAfter >= -120cp` (never Miss when left lost below `-120cp`), and either a dropped forced mate or a winning chance (`>= +150cp` / forced mate) after a `>= 20` win% opponent mistake.
+- **Expected Grading Effect:** Grading is more lenient than `v1.2.1`. Fewer moves are flagged because Inaccuracy now starts at a 10-point win-chance drop (was 5), **3-Try Rescue** prompts (*Mistake*, *Miss*, *Blunder*) appear less often, and **Great** moves are rarer and more meaningful.
+- **Bigger 2-Column Play Board (`src/components/PlayScreen.tsx`):** Converted the desktop (`lg:`) Play layout into a 2-column grid with `--board-size` fitted to viewport height/width (up to `900px`) and combined the Active Match/status/opening info into the top of the `340px` right panel aligned to the board height. Review layout remains unchanged.
+- **Package Identity & Version Bump:** Renamed `package.json` from `"react-example"` to `"double-check"` and bumped `package.json`, `src/version.ts`, footer pill, `README.md`, and `src/v120.test.ts` to **`1.3.0`**.
+
+### Fixed
+- **False Great Grades on Won Positions & Recaptures (`src/analysis/grading.ts`):** Stopped awarding **Great** when multiple lines are already winning (e.g. `+9.0` vs `+6.5`, mate vs `+8.0`), on obvious recaptures, or on 2-move check escapes.
+- **Blocked Right-Click Drawing (`src/components/ChessgroundBoard.tsx`):** Enabled `drawable.enabled` via `allowDrawing` so native Chessground arrows and circles work in Play and Review.
+- **`npm install` Dependency Conflict (`package.json`, `package-lock.json`):** Removed leftover `esbuild` conflict with Vite 8 so `npm install` and `npm ci` succeed cleanly.
+
+### Removed
+- Removed unused dependencies (`@google/genai`, `express`, `dotenv`, `stockfish.js`, `autoprefixer`, `esbuild`, `@types/express`), dead custom board components (`ChessBoard.tsx`, `ChessPieces.tsx`), `.env.example`, and `bun.lock`.
+- Moved spec markdown files out of `public/assets/aistudio/` into `docs/` (`docs/spec-wave-1.md`, `docs/specs/v1.1.0.md`, `docs/specs/v1.2.0.md`, `docs/specs/v1.3.0.md`) and removed `public/assets/`.
+
 ## [1.2.1] - 2026-12-21
 
 ### Changed

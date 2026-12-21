@@ -72,18 +72,166 @@ test('classifies Best move when matching PV[0]', () => {
   assert.equal(res.grade, 'best');
 });
 
-test('classifies Great move when PV[0] beats PV[1] by >= 200cp', () => {
-  const res = classifyMove(
-    makeInput({
-      uci: 'd2d4',
-      bestMoveUci: 'd2d4',
-      pvBefore: [
-        { multipv: 1, score: { cp: 260 }, depth: 12, uciMoves: ['d2d4'] },
-        { multipv: 2, score: { cp: 20 }, depth: 12, uciMoves: ['e2e4'] },
-      ],
-    })
+const QUIET_FEN = BASE_FEN;
+const RECAPTURE_FEN = '4k3/8/8/8/3n4/8/8/3QK3 w - - 0 1';
+const TWO_MOVE_CHECK_FEN = 'k2R4/1p6/2r5/8/8/8/8/7K b - - 0 1';
+
+test('Great rejects already-crushing positions (+900cp vs +650cp -> Best)', () => {
+  assert.equal(
+    classifyMove(
+      makeInput({
+        uci: 'd2d4',
+        from: 'd2',
+        to: 'd4',
+        bestMoveUci: 'd2d4',
+        fenBefore: QUIET_FEN,
+        pvBefore: [
+          { multipv: 1, score: { cp: 900 }, depth: 12, uciMoves: ['d2d4'] },
+          { multipv: 2, score: { cp: 650 }, depth: 12, uciMoves: ['e2e4'] },
+        ],
+      })
+    ).grade,
+    'best'
   );
-  assert.equal(res.grade, 'great');
+});
+
+test('Great rejects mate vs +800cp when both are winning zone (-> Best)', () => {
+  assert.equal(
+    classifyMove(
+      makeInput({
+        uci: 'd2d4',
+        from: 'd2',
+        to: 'd4',
+        bestMoveUci: 'd2d4',
+        fenBefore: QUIET_FEN,
+        pvBefore: [
+          { multipv: 1, score: { mate: 4 }, depth: 12, uciMoves: ['d2d4'] },
+          { multipv: 2, score: { cp: 800 }, depth: 12, uciMoves: ['e2e4'] },
+        ],
+      })
+    ).grade,
+    'best'
+  );
+});
+
+test('Great awards 0cp vs -300cp (only move holding equal zone -> Great)', () => {
+  assert.equal(
+    classifyMove(
+      makeInput({
+        uci: 'd2d4',
+        from: 'd2',
+        to: 'd4',
+        bestMoveUci: 'd2d4',
+        fenBefore: QUIET_FEN,
+        pvBefore: [
+          { multipv: 1, score: { cp: 0 }, depth: 12, uciMoves: ['d2d4'] },
+          { multipv: 2, score: { cp: -300 }, depth: 12, uciMoves: ['e2e4'] },
+        ],
+      })
+    ).grade,
+    'great'
+  );
+});
+
+test('Great awards +400cp vs 0cp (only move entering winning zone -> Great)', () => {
+  assert.equal(
+    classifyMove(
+      makeInput({
+        uci: 'd2d4',
+        from: 'd2',
+        to: 'd4',
+        bestMoveUci: 'd2d4',
+        fenBefore: QUIET_FEN,
+        pvBefore: [
+          { multipv: 1, score: { cp: 400 }, depth: 12, uciMoves: ['d2d4'] },
+          { multipv: 2, score: { cp: 0 }, depth: 12, uciMoves: ['e2e4'] },
+        ],
+      })
+    ).grade,
+    'great'
+  );
+});
+
+test('Great rejects +100cp vs -50cp when gap < 20% and same zone (-> Best)', () => {
+  assert.equal(
+    classifyMove(
+      makeInput({
+        uci: 'd2d4',
+        from: 'd2',
+        to: 'd4',
+        bestMoveUci: 'd2d4',
+        fenBefore: QUIET_FEN,
+        pvBefore: [
+          { multipv: 1, score: { cp: 100 }, depth: 12, uciMoves: ['d2d4'] },
+          { multipv: 2, score: { cp: -50 }, depth: 12, uciMoves: ['e2e4'] },
+        ],
+      })
+    ).grade,
+    'best'
+  );
+});
+
+test('Great rejects obvious recapture on square opponent just captured (-> Best)', () => {
+  assert.equal(
+    classifyMove(
+      makeInput({
+        fenBefore: RECAPTURE_FEN,
+        uci: 'd1d4',
+        from: 'd1',
+        to: 'd4',
+        bestMoveUci: 'd1d4',
+        prevMove: { to: 'd4', wasCapture: true },
+        pvBefore: [
+          { multipv: 1, score: { cp: 0 }, depth: 12, uciMoves: ['d1d4'] },
+          { multipv: 2, score: { cp: -300 }, depth: 12, uciMoves: ['e1d2'] },
+        ],
+      })
+    ).grade,
+    'best'
+  );
+});
+
+test('Great rejects escaping check when <= 2 legal moves exist (-> Best)', () => {
+  const checkSim = new Chess(TWO_MOVE_CHECK_FEN);
+  assert.equal(checkSim.inCheck(), true);
+  assert.equal(checkSim.moves().length, 2);
+  assert.equal(
+    classifyMove(
+      makeInput({
+        side: 'b',
+        fenBefore: TWO_MOVE_CHECK_FEN,
+        uci: 'a8a7',
+        from: 'a8',
+        to: 'a7',
+        bestMoveUci: 'a8a7',
+        pvBefore: [
+          { multipv: 1, score: { cp: 0 }, depth: 12, uciMoves: ['a8a7'] },
+          { multipv: 2, score: { cp: -300 }, depth: 12, uciMoves: ['c6c8'] },
+        ],
+      })
+    ).grade,
+    'best'
+  );
+});
+
+test('Great triggers on 0cp vs -300cp when not in check and not a recapture', () => {
+  assert.equal(
+    classifyMove(
+      makeInput({
+        fenBefore: RECAPTURE_FEN,
+        uci: 'd1d4',
+        from: 'd1',
+        to: 'd4',
+        bestMoveUci: 'd1d4',
+        prevMove: { to: 'e7', wasCapture: false },
+        pvBefore: [
+          { multipv: 1, score: { cp: 0 }, depth: 12, uciMoves: ['d1d4'] },
+          { multipv: 2, score: { cp: -300 }, depth: 12, uciMoves: ['e1d2'] },
+        ],
+      })
+    ).grade,
+    'great'
+  );
 });
 
 test('classifies single-legal-move positions as Best with zero Accuracy penalty', () => {
@@ -211,14 +359,15 @@ test('rejects Brilliant when already completely winning (+1200cp) or when sac is
   assert.notEqual(equalTrade.grade, 'brilliant');
 });
 
-test('classifies Good (<= 5%), Inaccuracy, Mistake, and Blunder boundaries cleanly', () => {
-  assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 58 })).grade, 'good'); // 2%
-  assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 55 })).grade, 'good'); // 5%
-  assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 54.5 })).grade, 'inaccuracy'); // 5.5%
+test('classifies Good (< 10%), Inaccuracy (10-20%), Mistake (20-30%), and Blunder (>= 30%) boundaries cleanly', () => {
+  assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 60 })).grade, 'good'); // 0%
+  assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 50.1 })).grade, 'good'); // 9.9%
   assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 50 })).grade, 'inaccuracy'); // 10%
-  assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 49 })).grade, 'mistake'); // 11%
+  assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 40.1 })).grade, 'inaccuracy'); // 19.9%
   assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 40 })).grade, 'mistake'); // 20%
-  assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 39 })).grade, 'blunder'); // 21%
+  assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 30.1 })).grade, 'mistake'); // 29.9%
+  assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 30 })).grade, 'blunder'); // 30%
+  assert.equal(classifyMove(makeInput({ winPctBefore: 60, winPctAfter: 5 })).grade, 'blunder'); // 55%
 });
 
 test('classifies walking into forced mate as Blunder regardless of win% delta', () => {
@@ -233,17 +382,62 @@ test('classifies walking into forced mate as Blunder regardless of win% delta', 
   assert.equal(res.grade, 'blunder');
 });
 
-test('classifies Miss when opponent blundered a winning chance and player missed it', () => {
-  const res = classifyMove(
-    makeInput({
-      evalBeforeWhite: { cp: 350 },
-      evalAfterWhite: { cp: 10 },
-      winPctBefore: 78,
-      winPctAfter: 51,
-      prevMoveDeltaWinPct: 28,
-    })
+test('classifies Miss according to v1.3.0 swing (>= 20%), mate loss, and -120cp floor', () => {
+  // Opponent lost 25 win%, you had +300cp, drop 12 and stay +100cp -> miss
+  assert.equal(
+    classifyMove(
+      makeInput({
+        evalBeforeWhite: { cp: 300 },
+        evalAfterWhite: { cp: 100 },
+        winPctBefore: 75,
+        winPctAfter: 63,
+        prevMoveDeltaWinPct: 25,
+      })
+    ).grade,
+    'miss'
   );
-  assert.equal(res.grade, 'miss');
+
+  // Opponent lost 12 win% (< 20), same 12% drop -> inaccuracy
+  assert.equal(
+    classifyMove(
+      makeInput({
+        evalBeforeWhite: { cp: 300 },
+        evalAfterWhite: { cp: 100 },
+        winPctBefore: 75,
+        winPctAfter: 63,
+        prevMoveDeltaWinPct: 12,
+      })
+    ).grade,
+    'inaccuracy'
+  );
+
+  // Had mate in 3, played a non-mate move with drop >= 10 -> miss
+  assert.equal(
+    classifyMove(
+      makeInput({
+        evalBeforeWhite: { mate: 3 },
+        evalAfterWhite: { cp: 150 },
+        winPctBefore: 99.85,
+        winPctAfter: 63,
+        prevMoveDeltaWinPct: 0,
+      })
+    ).grade,
+    'miss'
+  );
+
+  // Opponent lost 25 win%, you drop 35 and end at -400cp (< -120cp) -> blunder (never Miss)
+  assert.equal(
+    classifyMove(
+      makeInput({
+        evalBeforeWhite: { cp: 300 },
+        evalAfterWhite: { cp: -400 },
+        winPctBefore: 75,
+        winPctAfter: 40,
+        prevMoveDeltaWinPct: 25,
+      })
+    ).grade,
+    'blunder'
+  );
 });
 
 test('computeSideAccuracy excludes Book moves and rounds cleanly', () => {

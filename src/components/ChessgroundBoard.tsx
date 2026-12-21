@@ -36,6 +36,8 @@ export interface ChessgroundBoardProps {
   arrows?: BoardArrow[];
   /** Try-2 rescue hint: gold pulse around origin square ONLY (never destination) */
   hintOriginSquare?: string | null;
+  /** Lets the user draw arrows (right-click drag) and circles (right-click) on the board. Default true. */
+  allowDrawing?: boolean;
   /** Enables legal drag-and-drop & click-to-move */
   interactive?: boolean;
   /** Restricts movable pieces to one side (defaults to side to move in FEN when interactive) */
@@ -98,6 +100,7 @@ export const ChessgroundBoard: React.FC<ChessgroundBoardProps> = React.memo(({
   lastMoveGrade = null,
   arrows = [],
   hintOriginSquare = null,
+  allowDrawing = true,
   interactive = false,
   movableColor = null,
   precomputedState = null,
@@ -199,7 +202,7 @@ export const ChessgroundBoard: React.FC<ChessgroundBoardProps> = React.memo(({
           enabled: interactive,
         },
         drawable: {
-          enabled: false,
+          enabled: allowDrawing,
           visible: true,
           defaultSnapToValidMove: true,
           autoShapes,
@@ -215,6 +218,7 @@ export const ChessgroundBoard: React.FC<ChessgroundBoardProps> = React.memo(({
       };
     };
   }, [
+    allowDrawing,
     autoShapes,
     fen,
     flipped,

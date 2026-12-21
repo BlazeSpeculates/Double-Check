@@ -39,10 +39,10 @@ function makeMockPositionAnalysis(fen: string, cp: number, bestMove = 'e2e4'): P
   };
 }
 
-test('v1.2.1 version matches package.json and Stockfish 19 Lite assets are bundled', () => {
+test('v1.3.0 version matches package.json and Stockfish 19 Lite assets are bundled', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(APP_VERSION, '1.2.1');
-  assert.equal(pkg.version, '1.2.1');
+  assert.equal(APP_VERSION, '1.3.0');
+  assert.equal(pkg.version, '1.3.0');
 
   assert.ok(fs.existsSync(path.resolve('public/stockfish/stockfish-19-lite-single.js')));
   assert.ok(fs.existsSync(path.resolve('public/stockfish/stockfish-19-lite-single.wasm')));

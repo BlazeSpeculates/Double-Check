@@ -577,66 +577,17 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
     !isViewingHistory && !endState && !thinking && chessRef.current.turn() === playerSide;
 
   return (
-    <main className="w-full max-w-[1380px] mx-auto px-2 sm:px-4 lg:px-6 py-3 sm:py-4">
-      <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(380px,1fr)_332px] gap-3 lg:gap-4 items-start">
-        {/* ZONE 1 — LEFT RAIL: Match Card, Live Opening Name & Turn Status */}
-        <aside className="bg-[#23211d] border border-[#312e29] rounded-lg p-3.5 space-y-3">
-          <div className="space-y-1">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#9e998f]">
-              Active Match
-            </div>
-            <div className="text-sm font-semibold text-[#f5f2eb]">
-              You vs Stockfish Level {levelConfig.level}
-            </div>
-            <div className="text-xs text-[#a8a399]">
-              {levelConfig.label} · Playing {playerSide === 'w' ? 'White' : 'Black'}
-            </div>
-          </div>
-
-          <div className="pt-2.5 border-t border-[#312e29] flex items-center gap-2 text-xs font-medium">
-            {endState ? (
-              <span className="text-[#d4a24c] font-semibold">{endState.reason}</span>
-            ) : thinking ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#d4a24c]" />
-                <span className="text-[#e8e5df]">Stockfish is thinking…</span>
-              </>
-            ) : (
-              <>
-                <span className="w-2 h-2 rounded-full bg-[#81b64c]" />
-                <span className="text-[#e8e5df]">Your turn</span>
-              </>
-            )}
-          </div>
-
-          {liveOpening && (
-            <div
-              className="pt-2.5 border-t border-[#312e29] space-y-0.5"
-              data-testid="play-opening-name"
-            >
-              <div className="text-[10px] uppercase tracking-wider text-[#8d887f]">Opening</div>
-              <div className="text-xs text-[#dad7d0] leading-snug">
-                <span className="font-mono font-semibold text-[#d4a24c] mr-1.5">
-                  {liveOpening.eco}{' '}
-                </span>
-                <span>{liveOpening.name}</span>
-              </div>
-            </div>
-          )}
-
-          {botError && (
-            <div className="rounded bg-[#ca3431]/15 border border-[#ca3431]/40 p-2 text-xs text-[#fca5a5]">
-              {botError}
-            </div>
-          )}
-        </aside>
-
-        {/* ZONE 2 — CENTER: Interactive Chessground Board (No Eval Bar in Play Mode!) */}
+    <main className="w-full max-w-[1440px] mx-auto px-2 sm:px-4 lg:px-6 py-2 sm:py-3">
+      <div
+        className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-3 lg:gap-4 items-start lg:[--board-size:min(calc(100dvh-156px),calc(100vw-404px),900px)]"
+        data-testid="play-grid"
+      >
+        {/* ZONE 1 — BOARD AREA (No Eval Bar in Play Mode) */}
         <section className="w-full flex flex-col items-center gap-2.5 min-w-0">
           <div
             ref={playBoardWheelRef}
-            className="w-full max-w-[640px]"
-            style={{ overscrollBehavior: 'contain' }}
+            className="w-full max-w-[640px] lg:w-[var(--board-size)] lg:max-w-none overscroll-contain"
+            data-testid="play-board-wrapper"
           >
             <ChessgroundBoard
               fen={displayFen}
@@ -654,7 +605,7 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
 
           {isViewingHistory && (
             <div
-              className="w-full max-w-[640px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#23211d] border border-[#38342e] text-xs"
+              className="w-full max-w-[640px] lg:w-[var(--board-size)] lg:max-w-none flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#23211d] border border-[#38342e] text-xs"
               data-testid="play-history-banner"
             >
               <span className="text-[#b9b4aa] font-mono">
@@ -673,7 +624,7 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
           {/* End-of-Game Banner with prominent 1-click Review button */}
           {endState && (
             <div
-              className="w-full max-w-[640px] bg-[#23211d] border border-[#d4a24c]/55 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+              className="w-full max-w-[640px] lg:w-[var(--board-size)] lg:max-w-none bg-[#23211d] border border-[#d4a24c]/55 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
               data-testid="game-over-banner"
             >
               <div>
@@ -708,9 +659,66 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
           )}
         </section>
 
-        {/* ZONE 3 — RIGHT RAIL: Live Tabular Move List + Action Bar */}
-        <aside className="flex flex-col bg-[#23211d] border border-[#312e29] rounded-lg overflow-hidden h-[320px] lg:h-[min(calc(100vh-112px),680px)] lg:sticky lg:top-[68px]">
-          <div className="px-3 py-2 border-b border-[#312e29] bg-[#1e1c18] flex items-center justify-between text-xs">
+        {/* ZONE 2 — RIGHT PANEL: Match Card + Status + Opening + Move List + Action Bar */}
+        <aside
+          className="flex flex-col bg-[#23211d] border border-[#312e29] rounded-lg overflow-hidden h-[420px] lg:h-[var(--board-size)]"
+          data-testid="play-right-panel"
+        >
+          {/* Match Summary, Turn Status, Opening Name & Errors */}
+          <div className="p-3 border-b border-[#312e29] space-y-2 shrink-0">
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#9e998f]">
+                  Active Match
+                </div>
+                <div className="text-sm font-semibold text-[#f5f2eb] truncate">
+                  You vs Stockfish Level {levelConfig.level}
+                </div>
+                <div className="text-xs text-[#a8a399]">
+                  {levelConfig.label} · Playing {playerSide === 'w' ? 'White' : 'Black'}
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-[#312e29] flex items-center gap-2 text-xs font-medium">
+              {endState ? (
+                <span className="text-[#d4a24c] font-semibold">{endState.reason}</span>
+              ) : thinking ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#d4a24c]" />
+                  <span className="text-[#e8e5df]">Stockfish is thinking…</span>
+                </>
+              ) : (
+                <>
+                  <span className="w-2 h-2 rounded-full bg-[#81b64c]" />
+                  <span className="text-[#e8e5df]">Your turn</span>
+                </>
+              )}
+            </div>
+
+            {liveOpening && (
+              <div
+                className="pt-2 border-t border-[#312e29] space-y-0.5"
+                data-testid="play-opening-name"
+              >
+                <div className="text-[10px] uppercase tracking-wider text-[#8d887f]">Opening</div>
+                <div className="text-xs text-[#dad7d0] leading-snug">
+                  <span className="font-mono font-semibold text-[#d4a24c] mr-1.5">
+                    {liveOpening.eco}{' '}
+                  </span>
+                  <span>{liveOpening.name}</span>
+                </div>
+              </div>
+            )}
+
+            {botError && (
+              <div className="rounded bg-[#ca3431]/15 border border-[#ca3431]/40 p-2 text-xs text-[#fca5a5]">
+                {botError}
+              </div>
+            )}
+          </div>
+
+          <div className="px-3 py-2 border-b border-[#312e29] bg-[#1e1c18] flex items-center justify-between text-xs shrink-0">
             <span className="font-semibold text-[#dad7d0]">Moves</span>
             <span className="font-mono tabular-nums text-[#8d887f]">{moves.length} plies</span>
           </div>
@@ -770,7 +778,7 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
           </div>
 
           {/* Docked Action Bar: Takeback, Flip, Resign, New Game */}
-          <div className="bg-[#1e1c18] border-t border-[#312e29] p-2 grid grid-cols-4 gap-1.5">
+          <div className="bg-[#1e1c18] border-t border-[#312e29] p-2 grid grid-cols-4 gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handleTakeback}

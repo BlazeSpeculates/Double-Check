@@ -9,7 +9,6 @@ import {
   pieceName,
   pieceValue,
 } from './see';
-import { isOnlyWinningMove } from '../analysis/grading';
 
 export interface MotifContext {
   ply: number;
@@ -834,7 +833,7 @@ export function detectTopMotif(ctx: MotifContext): TacticalMotif {
   if (missedCap) return missedCap;
 
   // PRIORITY 4: Move quality / Positional habits
-  if (ctx.grade === 'great' || (ctx.bestMoveUci === ctx.uci && isOnlyWinningMove(ctx.side, ctx.pvBefore))) {
+  if (ctx.grade === 'great') {
     return {
       type: 'great_only_move',
       params: {

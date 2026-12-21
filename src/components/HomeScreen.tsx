@@ -96,18 +96,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </button>
                 )}
               </div>
-              <textarea
-                id="pgn-input"
-                value={pgn}
-                onChange={(e) => {
-                  setPgn(e.target.value);
-                  if (validationError) onClearError();
-                }}
-                rows={5}
-                spellCheck={false}
-                placeholder={`[White "You"]\n[Black "Opponent"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 ...`}
-                className="w-full rounded-lg bg-[#23211d] border border-[#34312b] focus:border-[#d4a24c] focus:ring-1 focus:ring-[#d4a24c]/50 px-3.5 py-2.5 text-sm font-mono text-[#edeae3] placeholder:text-[#66625a] transition-colors resize-y"
-              />
+              <div className="rounded-lg bg-[#23211d] border border-[#34312b] focus-within:border-[#d4a24c] focus-within:ring-1 focus-within:ring-[#d4a24c]/50 p-2 transition-colors">
+                <textarea
+                  id="pgn-input"
+                  value={pgn}
+                  onChange={(e) => {
+                    setPgn(e.target.value);
+                    if (validationError) onClearError();
+                  }}
+                  rows={5}
+                  spellCheck={false}
+                  placeholder={`[White "You"]\n[Black "Opponent"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 ...`}
+                  className="block w-full bg-transparent border-0 outline-none focus:outline-none focus:ring-0 px-1.5 py-0.5 text-sm font-mono text-[#edeae3] placeholder:text-[#66625a] resize-y overflow-auto"
+                />
+              </div>
             </div>
 
             {validationError && (
@@ -137,7 +139,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       : 'text-[#a8a399] hover:text-[#f5f2eb]'
                   }`}
                 >
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#f5f2eb] border border-[#555]" />
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0">
+                    <circle cx="8" cy="8" r="6" fill="#f5f2eb" stroke="#55504a" strokeWidth="1.25" />
+                  </svg>
                   <span>White</span>
                 </button>
                 <button
@@ -151,7 +155,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       : 'text-[#a8a399] hover:text-[#f5f2eb]'
                   }`}
                 >
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#161512] border border-[#6e6a62]" />
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0">
+                    <circle cx="8" cy="8" r="6" fill="#161512" stroke="#6e6a62" strokeWidth="1.25" />
+                  </svg>
                   <span>Black</span>
                 </button>
               </div>
