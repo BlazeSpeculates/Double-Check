@@ -52,7 +52,7 @@ export const MoveList: React.FC<MoveListProps> = React.memo(({
 
   return (
     <div
-      className={`w-full overflow-y-auto dc-scroll divide-y divide-[#2b2925] ${maxHeightClass}`}
+      className={`w-full overflow-y-auto dc-scroll divide-y divide-dc-border-subtle ${maxHeightClass}`}
       role="list"
       aria-label="Game moves"
       data-testid="move-list"
@@ -63,7 +63,7 @@ export const MoveList: React.FC<MoveListProps> = React.memo(({
           className="grid grid-cols-[36px_1fr_1fr] items-stretch text-sm"
           role="listitem"
         >
-          <span className="font-mono tabular-nums text-[12px] text-[#7e7a72] bg-[#1e1c18] flex items-center justify-end pr-2 select-none">
+          <span className="font-mono tabular-nums text-[12px] text-dc-ink-subtle bg-dc-surface-alt flex items-center justify-end pr-2 select-none">
             {row.moveNumber}
           </span>
 
@@ -76,15 +76,15 @@ export const MoveList: React.FC<MoveListProps> = React.memo(({
               aria-current={row.white.ply === currentPly ? 'step' : undefined}
               className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-left transition-colors whitespace-nowrap min-h-[32px] ${
                 row.white.ply === currentPly
-                  ? 'bg-[#364e63]/65 text-[#ffffff] font-semibold'
-                  : 'text-[#dad7d0] hover:bg-[#312e29]'
+                  ? 'bg-[#2b4865] text-[#ffffff] font-semibold'
+                  : 'text-dc-ink-body hover:bg-dc-surface-hover'
               }`}
             >
               <span className="font-mono text-[13px]">{row.white.san}</span>
               <GradeBadge grade={row.white.grade} size="xs" />
             </button>
           ) : (
-            <span className="px-2.5 py-1.5 text-[#5b5750] font-mono text-xs flex items-center">…</span>
+            <span className="px-2.5 py-1.5 text-dc-ink-subtle font-mono text-xs flex items-center">…</span>
           )}
 
           {/* Black move */}
@@ -96,8 +96,8 @@ export const MoveList: React.FC<MoveListProps> = React.memo(({
               aria-current={row.black.ply === currentPly ? 'step' : undefined}
               className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-left transition-colors whitespace-nowrap min-h-[32px] ${
                 row.black.ply === currentPly
-                  ? 'bg-[#364e63]/65 text-[#ffffff] font-semibold'
-                  : 'text-[#dad7d0] hover:bg-[#312e29]'
+                  ? 'bg-[#2b4865] text-[#ffffff] font-semibold'
+                  : 'text-dc-ink-body hover:bg-dc-surface-hover'
               }`}
             >
               <span className="font-mono text-[13px]">{row.black.san}</span>

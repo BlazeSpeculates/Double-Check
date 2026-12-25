@@ -14,6 +14,12 @@ export type MoveGrade =
   | 'blunder';
 
 export type MotifType =
+  | 'checkmate'
+  | 'stalemate'
+  | 'draw_repetition'
+  | 'draw_insufficient'
+  | 'draw_fifty_move'
+  | 'draw'
   | 'missed_mate_in_1'
   | 'allowed_mate_in_1'
   | 'back_rank_threat'
@@ -33,6 +39,13 @@ export type MotifType =
   | 'best'
   | 'good'
   | 'fallback';
+
+export type DrawReason =
+  | 'stalemate'
+  | 'threefold_repetition'
+  | 'insufficient_material'
+  | 'fifty_move'
+  | 'draw';
 
 /**
  * Raw evaluation score from a given perspective.
@@ -107,6 +120,9 @@ export interface ParsedPly {
   fenAfter: string;
   isCheck: boolean;
   isCheckmate: boolean;
+  isStalemate?: boolean;
+  isDraw?: boolean;
+  drawReason?: DrawReason;
 }
 
 export interface ParsedGame {

@@ -3,18 +3,43 @@ import type { EngineProgress, GameReview, ParsedGame, Side, VoiceMode } from './
 import { APP_VERSION } from './version';
 import {
   loadSavedBoardTheme,
+  loadSavedColorScheme,
   loadSavedPieceSet,
   loadSavedShowCoords,
   loadSavedShowKeyHints,
   preloadPieceSetAssets,
+  resolveColorScheme,
   saveBoardTheme,
+  saveColorScheme,
   savePieceSet,
   saveShowCoords,
   saveShowKeyHints,
   type BoardThemeId,
+  type ColorSchemePreference,
   type PieceSetId,
 } from './data/appearance';
+import {
+  loadSavedSoundSet,
+  loadSavedSoundVolume,
+  preloadSoundSet,
+  previewSoundSet,
+  saveSoundSet,
+  saveSoundVolume,
+  type SoundSetId,
+} from './utils/sounds';
 import { getGameOpeningMatch } from './data/openingBook';
+import {
+  buildPgnFromParsedGame,
+  createGameId,
+  deleteSavedGame,
+  formatSavedGameFilename,
+  loadActiveTab,
+  loadSavedGames,
+  saveActiveTab,
+  triggerPgnDownload,
+  upsertSavedGame,
+  type SavedGameRecord,
+} from './data/gameStorage';
 import { parsePgnGame } from './analysis/pgnParser';
 import { buildGameReview } from './analysis/reviewPipeline';
 import { DEFAULT_ENGINE_CONFIG, StockfishAnalyzer } from './engine/stockfishWorker';
@@ -36,13 +61,19 @@ interface ScanningState {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>('review');
+  const [activeTab, setActiveTab] = useState<AppTab>(() => loadActiveTab());
   const [reviewView, setReviewView] = useState<ReviewView>('home');
   const [voice, setVoice] = useState<VoiceMode>('warm');
   const [pieceSet, setPieceSet] = useState<PieceSetId>(() => loadSavedPieceSet());
   const [boardTheme, setBoardTheme] = useState<BoardThemeId>(() => loadSavedBoardTheme());
+  const [colorScheme, setColorScheme] = useState<ColorSchemePreference>(() =>
+    loadSavedColorScheme()
+  );
   const [showCoords, setShowCoords] = useState<boolean>(() => loadSavedShowCoords());
   const [showKeyHints, setShowKeyHints] = useState<boolean>(() => loadSavedShowKeyHints());
+  const [soundSet, setSoundSet] = useState<SoundSetId>(() => loadSavedSoundSet());
+  const [soundVolume, setSoundVolume] = useState<number>(() => loadSavedSoundVolume());
+  const [savedGames, setSavedGames] = useState<SavedGameRecord[]>(() => loadSavedGames());
   const [validationError, setValidationError] = useState<string | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
   const [scanningGame, setScanningGame] = useState<ScanningState | null>(null);
@@ -68,6 +99,29 @@ export default function App() {
     saveBoardTheme(next);
   }, []);
 
+  const handleColorSchemeChange = useCallback((next: ColorSchemePreference) => {
+    setColorScheme(next);
+    saveColorScheme(next);
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const resolved = resolveColorScheme(colorScheme, media ? media.matches : true);
+      const root = document.documentElement;
+      root.classList.toggle('dark', resolved === 'dark');
+      root.classList.toggle('light', resolved === 'light');
+      root.style.colorScheme = resolved;
+    };
+
+    apply();
+    if (colorScheme === 'device' && media) {
+      media.addEventListener('change', apply);
+      return () => media.removeEventListener('change', apply);
+    }
+    return undefined;
+  }, [colorScheme]);
+
   const handleToggleShowCoords = useCallback(() => {
     setShowCoords((prev) => {
       const next = !prev;
@@ -84,6 +138,25 @@ export default function App() {
     });
   }, []);
 
+  const handleSoundSetChange = useCallback(
+    (next: SoundSetId) => {
+      setSoundSet(next);
+      saveSoundSet(next);
+      preloadSoundSet(next);
+      previewSoundSet(next, soundVolume);
+    },
+    [soundVolume]
+  );
+
+  const handleSoundVolumeChange = useCallback((next: number) => {
+    setSoundVolume(next);
+    saveSoundVolume(next);
+  }, []);
+
+  useEffect(() => {
+    preloadSoundSet(soundSet);
+  }, [soundSet]);
+
   const cleanupAnalyzer = useCallback(() => {
     if (analyzerRef.current) {
       analyzerRef.current.cancel();
@@ -91,7 +164,7 @@ export default function App() {
     }
   }, []);
 
-  // Silently preload all 6 local FOSS piece sets (~72 tiny SVGs) after initial paint
+  // Silently preload all 14 local free piece sets (168 tiny SVGs) after initial paint
   useEffect(() => {
     let idleId: number | null = null;
     const win = window as Window & {
@@ -125,7 +198,12 @@ export default function App() {
   }, [cleanupAnalyzer]);
 
   const runAnalysis = useCallback(
-    async (game: ParsedGame, side: Side, returnTo: 'home' | 'play') => {
+    async (
+      game: ParsedGame,
+      side: Side,
+      returnTo: 'home' | 'play',
+      options?: { skipSave?: boolean }
+    ) => {
       jobIdRef.current += 1;
       const jobId = jobIdRef.current;
 
@@ -187,6 +265,25 @@ export default function App() {
           analyzerRef.current = null;
         }
 
+        if (returnTo === 'home' && !options?.skipSave) {
+          const pgn = buildPgnFromParsedGame(game);
+          const next = upsertSavedGame({
+            id: createGameId('review'),
+            createdAt: Date.now(),
+            whiteName: game.headers.White || 'White',
+            blackName: game.headers.Black || 'Black',
+            playerSide: side,
+            result: game.result || '*',
+            reason: 'Reviewed game',
+            moveCount: game.plies.length,
+            openingEco: completedReview.openingEco,
+            openingName: completedReview.openingName,
+            pgn,
+            source: 'review',
+          });
+          setSavedGames(next);
+        }
+
         setReview(completedReview);
         setReviewSessionId((id) => id + 1);
         setScanningGame(null);
@@ -219,17 +316,45 @@ export default function App() {
   }, [cleanupAnalyzer, scanningGame]);
 
   const handleSubmitPgn = useCallback(
-    (rawPgn: string, side: Side) => {
+    (rawPgn: string, side: Side, options?: { skipSave?: boolean }) => {
       const parsed = parsePgnGame(rawPgn);
       if (!parsed.ok) {
         setValidationError(parsed.error);
         return;
       }
       setValidationError(null);
-      void runAnalysis(parsed.game, side, 'home');
+      void runAnalysis(parsed.game, side, 'home', options);
     },
     [runAnalysis]
   );
+
+  const handleGameSaved = useCallback((record: SavedGameRecord) => {
+    setSavedGames(upsertSavedGame(record));
+  }, []);
+
+  const handleReviewSavedGame = useCallback(
+    (record: SavedGameRecord) => {
+      const parsed = parsePgnGame(record.pgn);
+      if (!parsed.ok) {
+        setValidationError(parsed.error);
+        return;
+      }
+      setValidationError(null);
+      void runAnalysis(parsed.game, record.playerSide, 'home');
+    },
+    [runAnalysis]
+  );
+
+  const handleExportSavedGame = useCallback((record: SavedGameRecord) => {
+    triggerPgnDownload(
+      record.pgn,
+      formatSavedGameFilename(record.whiteName, record.blackName, record.createdAt)
+    );
+  }, []);
+
+  const handleDeleteSavedGame = useCallback((id: string) => {
+    setSavedGames(deleteSavedGame(id));
+  }, []);
 
   const handleSwitchTab = useCallback(
     (tab: AppTab) => {
@@ -240,6 +365,7 @@ export default function App() {
         setEngineError(null);
         setReviewView('home');
       }
+      saveActiveTab(tab);
       setActiveTab(tab);
     },
     [cleanupAnalyzer, reviewView]
@@ -260,6 +386,7 @@ export default function App() {
     setReview(null);
     setValidationError(null);
     setEngineError(null);
+    saveActiveTab('review');
     setActiveTab('review');
     setReviewView('home');
   }, [cleanupAnalyzer]);
@@ -281,12 +408,12 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen flex flex-col bg-[#161512] text-[#edeae3]"
+      className="min-h-screen flex flex-col bg-dc-canvas text-dc-ink"
       data-tab={activeTab}
       data-view={activeTab === 'play' ? 'play' : reviewView}
     >
       {/* Lichess-Inspired Minimal, Flat Top Bar */}
-      <header className="w-full border-b border-[#2a2722] bg-[#161512]/95 sticky top-0 z-50 backdrop-blur-sm">
+      <header className="w-full border-b border-dc-border-subtle bg-dc-canvas/95 sticky top-0 z-50 backdrop-blur-sm">
         <div className="max-w-[1380px] mx-auto px-2.5 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Wordmark + Primary Tabs (Play | Review) */}
           <div className="flex items-center gap-2 sm:gap-5 min-w-0 shrink">
@@ -296,12 +423,12 @@ export default function App() {
               aria-label="Double Check ++ home"
               className="flex items-baseline gap-1 text-left whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a24c] rounded"
             >
-              <span className="sm:hidden font-display text-sm font-bold tracking-tight text-[#f5f2eb]">
-                DC<span className="font-mono text-[#d4a24c] font-semibold">++</span>
+              <span className="sm:hidden font-display text-sm font-bold tracking-tight text-dc-ink">
+                DC<span className="font-mono text-dc-accent-text font-semibold">++</span>
               </span>
-              <span className="hidden sm:inline font-display text-lg font-bold tracking-tight text-[#f5f2eb]">
+              <span className="hidden sm:inline font-display text-lg font-bold tracking-tight text-dc-ink">
                 Double Check{' '}
-                <span className="font-mono text-[#d4a24c] font-semibold">++</span>
+                <span className="font-mono text-dc-accent-text font-semibold">++</span>
               </span>
             </button>
 
@@ -313,8 +440,8 @@ export default function App() {
                 data-testid="nav-play"
                 className={`px-2.5 sm:px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'play'
-                    ? 'text-[#f5f2eb] bg-[#2a2722]'
-                    : 'text-[#9e998f] hover:text-[#f5f2eb] hover:bg-[#22201c]'
+                    ? 'text-dc-ink bg-dc-surface-raised'
+                    : 'text-dc-ink-muted hover:text-dc-ink hover:bg-dc-surface'
                 }`}
               >
                 Play
@@ -326,8 +453,8 @@ export default function App() {
                 data-testid="nav-review"
                 className={`px-2.5 sm:px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'review'
-                    ? 'text-[#f5f2eb] bg-[#2a2722]'
-                    : 'text-[#9e998f] hover:text-[#f5f2eb] hover:bg-[#22201c]'
+                    ? 'text-dc-ink bg-dc-surface-raised'
+                    : 'text-dc-ink-muted hover:text-dc-ink hover:bg-dc-surface'
                 }`}
               >
                 Review
@@ -338,7 +465,7 @@ export default function App() {
           {/* Right: Warm | Direct toggle + Appearance Picker */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <div
-              className="inline-flex items-center p-0.5 rounded-lg bg-[#23211d] border border-[#312e29] shrink-0"
+              className="inline-flex items-center p-0.5 rounded-lg bg-dc-surface border border-dc-border shrink-0"
               role="group"
               aria-label="Coaching voice mode"
             >
@@ -349,7 +476,7 @@ export default function App() {
                 className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-h-[28px] ${
                   voice === 'warm'
                     ? 'bg-[#d4a24c] text-[#161512]'
-                    : 'text-[#9e998f] hover:text-[#f5f2eb]'
+                    : 'text-dc-ink-muted hover:text-dc-ink'
                 }`}
               >
                 Warm
@@ -361,7 +488,7 @@ export default function App() {
                 className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-h-[28px] ${
                   voice === 'direct'
                     ? 'bg-[#d4a24c] text-[#161512]'
-                    : 'text-[#9e998f] hover:text-[#f5f2eb]'
+                    : 'text-dc-ink-muted hover:text-dc-ink'
                 }`}
               >
                 Direct
@@ -371,12 +498,18 @@ export default function App() {
             <AppearancePicker
               pieceSet={pieceSet}
               boardTheme={boardTheme}
+              colorScheme={colorScheme}
               showCoords={showCoords}
               showKeyHints={showKeyHints}
+              soundSet={soundSet}
+              soundVolume={soundVolume}
               onChangePieceSet={handlePieceSetChange}
               onChangeBoardTheme={handleBoardThemeChange}
+              onChangeColorScheme={handleColorSchemeChange}
               onToggleShowCoords={handleToggleShowCoords}
               onToggleShowKeyHints={handleToggleShowKeyHints}
+              onChangeSoundSet={handleSoundSetChange}
+              onChangeSoundVolume={handleSoundVolumeChange}
             />
           </div>
         </div>
@@ -393,7 +526,11 @@ export default function App() {
               pieceSet={pieceSet}
               boardTheme={boardTheme}
               showCoords={showCoords}
+              soundSet={soundSet}
+              soundVolume={soundVolume}
+              onChangeSoundSet={handleSoundSetChange}
               onReviewGame={handleReviewPlayedGame}
+              onGameSaved={handleGameSaved}
             />
           </div>
         )}
@@ -407,6 +544,10 @@ export default function App() {
             pieceSet={pieceSet}
             boardTheme={boardTheme}
             showCoords={showCoords}
+            savedGames={savedGames}
+            onReviewSavedGame={handleReviewSavedGame}
+            onExportSavedGame={handleExportSavedGame}
+            onDeleteSavedGame={handleDeleteSavedGame}
           />
         )}
 
@@ -438,8 +579,8 @@ export default function App() {
       </div>
 
       {/* Subtle FOSS Attribution Footer with Version Pill */}
-      <footer className="w-full border-t border-[#24221e] mt-6">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#837e75]">
+      <footer className="w-full border-t border-dc-border-subtle mt-6">
+        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-dc-ink-subtle">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
             <span>
               Double Check ++ · Local browser analysis · Zero runtime AI APIs.
@@ -447,7 +588,7 @@ export default function App() {
           </div>
           <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2">
             <span
-              className="font-mono text-[11px] px-2 py-0.5 rounded bg-[#23211d] border border-[#312e29] text-[#b9b4aa]"
+              className="font-mono text-[11px] px-2 py-0.5 rounded bg-dc-surface border border-dc-border text-dc-ink-muted"
               data-testid="app-version"
             >
               v{APP_VERSION}
@@ -458,7 +599,7 @@ export default function App() {
                 href="https://stockfishchess.org/"
                 target="_blank"
                 rel="noreferrer"
-                className="text-[#a8a399] hover:text-[#f5f2eb] underline underline-offset-2"
+                className="text-dc-ink-muted hover:text-dc-ink underline underline-offset-2"
               >
                 Stockfish 19 Lite (GPL-3.0)
               </a>
@@ -467,7 +608,7 @@ export default function App() {
                 href="https://github.com/lichess-org/chessground"
                 target="_blank"
                 rel="noreferrer"
-                className="text-[#a8a399] hover:text-[#f5f2eb] underline underline-offset-2"
+                className="text-dc-ink-muted hover:text-dc-ink underline underline-offset-2"
               >
                 Chessground (GPL-3.0)
               </a>
@@ -476,7 +617,7 @@ export default function App() {
                 href="https://github.com/jhlywa/chess.js"
                 target="_blank"
                 rel="noreferrer"
-                className="text-[#a8a399] hover:text-[#f5f2eb] underline underline-offset-2"
+                className="text-dc-ink-muted hover:text-dc-ink underline underline-offset-2"
               >
                 chess.js
               </a>
@@ -485,7 +626,7 @@ export default function App() {
                 href="https://github.com/lichess-org/chess-openings"
                 target="_blank"
                 rel="noreferrer"
-                className="text-[#a8a399] hover:text-[#f5f2eb] underline underline-offset-2"
+                className="text-dc-ink-muted hover:text-dc-ink underline underline-offset-2"
               >
                 Lichess Openings (CC0)
               </a>
@@ -494,7 +635,7 @@ export default function App() {
                 href="https://github.com/lichess-org/lila/tree/master/public/piece"
                 target="_blank"
                 rel="noreferrer"
-                className="text-[#a8a399] hover:text-[#f5f2eb] underline underline-offset-2"
+                className="text-dc-ink-muted hover:text-dc-ink underline underline-offset-2"
               >
                 FOSS pieces
               </a>

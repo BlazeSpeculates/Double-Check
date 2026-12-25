@@ -66,7 +66,7 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({
 
   return (
     <div className="w-full">
-      <div className="flex items-center justify-between text-[11px] text-[#9e998f] mb-1.5">
+      <div className="flex items-center justify-between text-[11px] text-dc-ink-muted mb-1.5">
         <span>Advantage over game</span>
         <span className="font-mono tabular-nums">
           {currentPly === 0 ? 'Start' : `Move ${Math.ceil(currentPly / 2)}`}
@@ -76,15 +76,15 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         preserveAspectRatio="none"
         onClick={handleSvgClick}
-        className="w-full h-[88px] rounded bg-[#1a1815] border border-[#312e29] cursor-pointer block"
+        className="w-full h-[88px] rounded bg-dc-surface-inset border border-dc-border cursor-pointer block"
         role="img"
         aria-label="Clickable evaluation graph showing White and Black winning chances across the game"
       >
-        <path d={areaPath} fill="#efece5" opacity="0.88" />
+        <path d={areaPath} fill="var(--dc-eval-area)" opacity="0.92" />
         <polyline
           points={lineCoords}
           fill="none"
-          stroke="#d4a24c"
+          stroke="var(--dc-eval-line)"
           strokeWidth="1.5"
           strokeLinejoin="round"
         />
@@ -119,7 +119,7 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({
               cy={toY(m.whiteWinPctAfter)}
               r={m.ply === currentPly ? 4.2 : 2.8}
               fill={meta.color}
-              stroke="#161512"
+              stroke="var(--dc-eval-dot-stroke)"
               strokeWidth="0.9"
             />
           );
@@ -131,7 +131,7 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({
           y1="0"
           x2={activeX}
           y2={HEIGHT}
-          stroke="#d4a24c"
+          stroke="var(--dc-eval-line)"
           strokeWidth="1.6"
           opacity="0.9"
         />
@@ -139,8 +139,8 @@ export const EvalGraph: React.FC<EvalGraphProps> = React.memo(({
           cx={activeX}
           cy={activeY}
           r="3.8"
-          fill="#d4a24c"
-          stroke="#161512"
+          fill="var(--dc-eval-line)"
+          stroke="var(--dc-eval-dot-stroke)"
           strokeWidth="1.2"
         />
       </svg>

@@ -47,18 +47,18 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
   if (!move) {
     return (
       <div
-        className="bg-[#23211d] lg:bg-transparent p-3.5 sm:p-4 space-y-2.5 rounded-lg lg:rounded-none border border-[#312e29] lg:border-0"
+        className="bg-dc-surface lg:bg-transparent p-3.5 sm:p-4 space-y-2.5 rounded-lg lg:rounded-none border border-dc-border lg:border-0"
         data-testid="coach-card"
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-lg font-semibold text-[#f5f2eb] tracking-tight">
+          <h2 className="font-display text-lg font-semibold text-dc-ink tracking-tight">
             Ready to review
           </h2>
-          <span className="font-mono tabular-nums text-xs text-[#9e998f]">
+          <span className="font-mono tabular-nums text-xs text-dc-ink-muted">
             {formatEval(initialEval)}
           </span>
         </div>
-        <p className="text-xs sm:text-[13px] leading-relaxed text-[#c9c5bc]">
+        <p className="text-xs sm:text-[13px] leading-relaxed text-dc-ink-body">
           {voice === 'warm'
             ? openingName
               ? `This game opened with ${openingName}. White scored ${whiteAccuracy}% and Black scored ${blackAccuracy}%. Step through or jump to key moments.`
@@ -101,16 +101,16 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
 
     return (
       <div
-        className="bg-[#23211d] lg:bg-transparent p-3.5 sm:p-4 space-y-3 rounded-lg lg:rounded-none border border-[#312e29] lg:border-0"
+        className="bg-dc-surface lg:bg-transparent p-3.5 sm:p-4 space-y-3 rounded-lg lg:rounded-none border border-dc-border lg:border-0"
         data-testid="coach-card"
         data-rescue-status={rescueState.status}
       >
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2.5">
-            <span className="font-mono font-semibold text-base text-[#F5F2EB]">{moveLabel}</span>
+            <span className="font-mono font-semibold text-base text-dc-ink">{moveLabel}</span>
             <GradeBadge grade={move.grade} size="sm" showLabel />
           </div>
-          <span className="font-mono tabular-nums text-xs text-[#9AA4B2]">
+          <span className="font-mono tabular-nums text-xs text-dc-ink-muted">
             {evalBeforeStr} → {evalAfterStr}
           </span>
         </div>
@@ -118,10 +118,10 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
         {rescueState.status === 'prompt' ? (
           <>
             <div className="space-y-1">
-              <h3 className="text-[15px] font-semibold text-[#F5F2EB]">
+              <h3 className="text-[15px] font-semibold text-dc-ink">
                 {promptCopy[voice]}
               </h3>
-              <p className="text-xs text-[#9AA4B2]">
+              <p className="text-xs text-dc-ink-muted">
                 {voice === 'warm'
                   ? `You have 3 tries from the position right before ${move.san}.`
                   : `3 attempts from before ${move.san}.`}
@@ -139,7 +139,7 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
               <button
                 type="button"
                 onClick={onRevealRescue}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#232830] hover:bg-[#2C333E] text-[#EDEFF2] font-medium text-sm border border-[#343C48] transition-colors whitespace-nowrap min-h-[42px]"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-dc-surface-raised hover:bg-dc-surface-hover text-dc-ink font-medium text-sm border border-dc-border-strong transition-colors whitespace-nowrap min-h-[42px]"
               >
                 <Eye className="w-4 h-4" />
                 <span>Show Me the Move</span>
@@ -149,23 +149,23 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
         ) : (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-[#D4A24C] font-semibold">
+              <span className="text-dc-accent-text font-semibold">
                 Find the stronger move on the board
               </span>
-              <span className="font-mono tabular-nums text-[#9AA4B2]">
+              <span className="font-mono tabular-nums text-dc-ink-muted">
                 {triesLeft} {triesLeft === 1 ? 'try' : 'tries'} left
               </span>
             </div>
 
             {rescueState.lastFeedback ? (
               <p
-                className="text-sm leading-relaxed rounded-lg px-3.5 py-2.5 bg-[#14171B] border border-[#2B313B] text-[#E5E9F0]"
+                className="text-sm leading-relaxed rounded-lg px-3.5 py-2.5 bg-dc-surface-inset border border-dc-border text-dc-ink"
                 data-testid="rescue-feedback"
               >
                 {rescueState.lastFeedback[voice]}
               </p>
             ) : (
-              <p className="text-sm text-[#C4CBD5]">
+              <p className="text-sm text-dc-ink-body">
                 {voice === 'warm'
                   ? 'Tap or click a piece on the board to play your better idea.'
                   : 'Select a piece and make a legal move.'}
@@ -173,13 +173,13 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
             )}
 
             <div className="flex items-center justify-between pt-1">
-              <span className="text-xs text-[#7D8796]">
+              <span className="text-xs text-dc-ink-subtle">
                 Move played: <span className="font-mono" style={{ color: meta.color }}>{move.san}</span>
               </span>
               <button
                 type="button"
                 onClick={onRevealRescue}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-[#C4CBD5] hover:text-[#F5F2EB] bg-[#232830] hover:bg-[#2C333E] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-dc-ink-body hover:text-dc-ink bg-dc-surface-raised hover:bg-dc-surface-hover transition-colors whitespace-nowrap"
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>Show Me the Move</span>
@@ -217,14 +217,14 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
 
   return (
     <div
-      className="bg-[#23211d] lg:bg-transparent p-3.5 sm:p-4 space-y-2.5 rounded-lg lg:rounded-none border border-[#312e29] lg:border-0"
+      className="bg-dc-surface lg:bg-transparent p-3.5 sm:p-4 space-y-2.5 rounded-lg lg:rounded-none border border-dc-border lg:border-0"
       data-testid="coach-card"
       data-rescue-status={rescueState?.status ?? 'none'}
     >
       {/* Solved confirmation strip */}
       {solvedBanner && (
         <div
-          className="flex items-center gap-2 text-xs font-semibold text-[#96bc4b] bg-[#96bc4b]/10 border border-[#96bc4b]/25 rounded-lg px-3 py-2"
+          className="flex items-center gap-2 text-xs font-semibold text-[#4f7720] dark:text-[#96bc4b] bg-[#96bc4b]/10 border border-[#96bc4b]/25 rounded-lg px-3 py-2"
           data-testid="rescue-solved"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -235,20 +235,20 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
       {/* Header row: SAN + Grade Badge + Eval delta */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2.5">
-          <span className="font-mono font-semibold text-base text-[#F5F2EB]">{moveLabel}</span>
+          <span className="font-mono font-semibold text-base text-dc-ink">{moveLabel}</span>
           <GradeBadge grade={move.grade} size="sm" showLabel />
         </div>
-        <span className="font-mono tabular-nums text-xs text-[#9AA4B2]">
+        <span className="font-mono tabular-nums text-xs text-dc-ink-muted">
           {evalBeforeStr} → {evalAfterStr}
         </span>
       </div>
 
       {/* Coaching headline & deterministic explanation */}
       <div className="space-y-1">
-        <h3 className="text-[15px] font-semibold text-[#F5F2EB]" data-testid="coach-headline">
+        <h3 className="text-[15px] font-semibold text-dc-ink" data-testid="coach-headline">
           {activeCopy.headline}
         </h3>
-        <p className="text-sm leading-relaxed text-[#C9D0DA]" data-testid="coach-body">
+        <p className="text-sm leading-relaxed text-dc-ink-body" data-testid="coach-body">
           {activeCopy.body}
         </p>
       </div>
@@ -260,9 +260,9 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
           move.grade === 'mistake' ||
           move.grade === 'miss' ||
           move.grade === 'blunder') && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#9AA4B2]">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-dc-ink-muted">
             <span>Best move:</span>
-            <span className="font-mono font-semibold text-[#96bc4b]">{move.bestMoveSan}</span>
+            <span className="font-mono font-semibold text-[#4f7720] dark:text-[#96bc4b]">{move.bestMoveSan}</span>
             {(droppedForcedMate || move.deltaWinPct > 0) && (
               <>
                 <span aria-hidden="true">·</span>
@@ -276,32 +276,32 @@ export const CoachCard: React.FC<CoachCardProps> = React.memo(({
 
       {/* "Show Me Why" PV Animation Controls */}
       {pvAvailable && move.showMeWhy && (
-        <div className="pt-2 border-t border-[#232830] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+        <div className="pt-2 border-t border-dc-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           {!isPlayingPV ? (
             <>
-              <div className="text-xs text-[#8D97A5] font-mono sm:truncate sm:max-w-[62%]">
+              <div className="text-xs text-dc-ink-subtle font-mono sm:truncate sm:max-w-[62%]">
                 {pvLabelPrefix}: {move.showMeWhy.sanMoves.join(' ')}
               </div>
               <button
                 type="button"
                 onClick={onStartPV}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#232830] hover:bg-[#2E3540] text-[#F5F2EB] border border-[#343C48] text-xs font-semibold transition-colors whitespace-nowrap min-h-[38px] self-start sm:self-auto"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-dc-surface-raised hover:bg-dc-surface-hover text-dc-ink border border-dc-border-strong text-xs font-semibold transition-colors whitespace-nowrap min-h-[38px] self-start sm:self-auto"
               >
-                <Play className="w-3.5 h-3.5 fill-current text-[#D4A24C]" />
+                <Play className="w-3.5 h-3.5 fill-current text-dc-accent-text" />
                 <span>Show Me Why</span>
               </button>
             </>
           ) : (
             <>
               <div className="flex items-center gap-1.5 text-xs font-mono flex-wrap">
-                <span className="text-[#9AA4B2] mr-1">{pvLabelPrefix}:</span>
+                <span className="text-dc-ink-muted mr-1">{pvLabelPrefix}:</span>
                 {move.showMeWhy.sanMoves.map((san, idx) => (
                   <span
                     key={`${san}-${idx}`}
                     className={
                       idx < pvStepIndex
-                        ? 'text-[#D4A24C] font-semibold'
-                        : 'text-[#6A7482]'
+                        ? 'text-dc-accent-text font-semibold'
+                        : 'text-dc-ink-subtle'
                     }
                   >
                     {san}

@@ -21,15 +21,42 @@ test('APP_VERSION matches package.json version', () => {
   assert.equal(pkg.version, APP_VERSION);
 });
 
-test('appearance config bundles 6 FOSS piece sets (no NC sets), 6 board themes, and all 72 SVGs exist', () => {
-  assert.equal(PIECE_SETS.length, 6);
+test('appearance config bundles 14 free piece sets (no NC/non-free sets), 12 2D board themes, and all 168 SVGs + board assets exist', () => {
+  assert.equal(PIECE_SETS.length, 14);
   assert.equal(DEFAULT_PIECE_SET, 'cburnett');
-  assert.equal(BOARD_THEMES.length, 6);
+  assert.equal(BOARD_THEMES.length, 12);
   assert.equal(DEFAULT_BOARD_THEME, 'brown');
 
-  const forbidden = ['california', 'caliente', 'maestro', 'fresca', 'horsey'];
+  const forbiddenPieces = [
+    'california',
+    'caliente',
+    'maestro',
+    'fresca',
+    'horsey',
+    'totoy',
+    'papercut',
+    'anarcandy',
+    'cardinal',
+    'companion',
+    'dubrovny',
+    'gioco',
+    'governor',
+    'icpieces',
+    'kosal',
+    'leipzig',
+    'libra',
+    'maya',
+    'mono',
+    'reillycraig',
+    'riohacha',
+    'staunty',
+    'tatiana',
+    'cooke',
+    'monarchy',
+    'xkcd',
+  ];
   for (const s of PIECE_SETS) {
-    assert.ok(!forbidden.includes(s.id), `Forbidden NC piece set included: ${s.id}`);
+    assert.ok(!forbiddenPieces.includes(s.id), `Forbidden NC/non-free piece set included: ${s.id}`);
     assert.ok(!s.license.toUpperCase().includes('NC'), `Non-commercial license found: ${s.license}`);
     for (const color of ['w', 'b']) {
       for (const piece of ['K', 'Q', 'R', 'B', 'N', 'P']) {
@@ -38,6 +65,18 @@ test('appearance config bundles 6 FOSS piece sets (no NC sets), 6 board themes, 
         const stat = fs.statSync(filePath);
         assert.ok(stat.size > 100, `SVG asset looks empty/invalid: ${filePath}`);
       }
+    }
+  }
+
+  const forbiddenBoards = ['chessboart', 'horsey'];
+  for (const b of BOARD_THEMES) {
+    assert.ok(!forbiddenBoards.includes(b.id), `Forbidden NC board theme included: ${b.id}`);
+    assert.ok(!b.license.toUpperCase().includes('NC'), `Non-commercial board license found: ${b.license}`);
+    if (b.imageUrl) {
+      const boardPath = path.resolve('public', b.imageUrl.replace(/^\//, ''));
+      assert.ok(fs.existsSync(boardPath), `Missing board image asset: ${boardPath}`);
+      const stat = fs.statSync(boardPath);
+      assert.ok(stat.size > 500, `Board asset looks empty/invalid: ${boardPath}`);
     }
   }
 });

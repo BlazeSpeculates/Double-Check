@@ -32,12 +32,117 @@ function directStrongerTail(bestMove?: string): string {
 }
 
 const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
+  checkmate: {
+    warm: (p) => ({
+      headline: 'Checkmate!',
+      body: p.side
+        ? `${p.playedMove} delivers checkmate and ends the game. ${p.side} wins!`
+        : `${p.playedMove} delivers checkmate and ends the game.`,
+    }),
+    direct: (p) => ({
+      headline: 'Checkmate',
+      body: p.side
+        ? `${p.playedMove} is checkmate and ends the game. ${p.side} wins.`
+        : `${p.playedMove} is checkmate and ends the game.`,
+    }),
+  },
+
+  stalemate: {
+    warm: (p, grade) => {
+      const tail =
+        !isPositiveGrade(grade) && p.bestMove ? ` ${p.bestMove} was the engine's top move.` : '';
+      return {
+        headline: 'Stalemate — draw',
+        body: `${p.playedMove} leaves ${p.opponentSide ?? 'your opponent'} with no legal moves and not in check, so the game ends in a draw by stalemate.${tail}`,
+      };
+    },
+    direct: (p, grade) => {
+      const tail = !isPositiveGrade(grade) && p.bestMove ? ` Engine #1: ${p.bestMove}.` : '';
+      return {
+        headline: 'Stalemate',
+        body: `${p.playedMove} is stalemate and ends the game in a draw.${tail}`,
+      };
+    },
+  },
+
+  draw_repetition: {
+    warm: (p, grade) => {
+      const tail =
+        !isPositiveGrade(grade) && p.bestMove ? ` ${p.bestMove} was the engine's top move.` : '';
+      return {
+        headline: 'Draw by repetition',
+        body: `${p.playedMove} repeats the position a third time, ending the game in a draw.${tail}`,
+      };
+    },
+    direct: (p, grade) => {
+      const tail = !isPositiveGrade(grade) && p.bestMove ? ` Engine #1: ${p.bestMove}.` : '';
+      return {
+        headline: 'Threefold repetition',
+        body: `${p.playedMove} reaches threefold repetition and ends the game in a draw.${tail}`,
+      };
+    },
+  },
+
+  draw_insufficient: {
+    warm: (p, grade) => {
+      const tail =
+        !isPositiveGrade(grade) && p.bestMove ? ` ${p.bestMove} was the engine's top move.` : '';
+      return {
+        headline: 'Draw — insufficient material',
+        body: `${p.playedMove} leaves insufficient material for either side to checkmate, so the game ends in a draw.${tail}`,
+      };
+    },
+    direct: (p, grade) => {
+      const tail = !isPositiveGrade(grade) && p.bestMove ? ` Engine #1: ${p.bestMove}.` : '';
+      return {
+        headline: 'Insufficient material',
+        body: `${p.playedMove} leaves insufficient material and ends the game in a draw.${tail}`,
+      };
+    },
+  },
+
+  draw_fifty_move: {
+    warm: (p, grade) => {
+      const tail =
+        !isPositiveGrade(grade) && p.bestMove ? ` ${p.bestMove} was the engine's top move.` : '';
+      return {
+        headline: 'Draw — 50-move rule',
+        body: `${p.playedMove} completes 50 moves without a pawn move or capture, ending the game in a draw.${tail}`,
+      };
+    },
+    direct: (p, grade) => {
+      const tail = !isPositiveGrade(grade) && p.bestMove ? ` Engine #1: ${p.bestMove}.` : '';
+      return {
+        headline: '50-move rule',
+        body: `${p.playedMove} reaches the 50-move rule and ends the game in a draw.${tail}`,
+      };
+    },
+  },
+
+  draw: {
+    warm: (p, grade) => {
+      const tail =
+        !isPositiveGrade(grade) && p.bestMove ? ` ${p.bestMove} was the engine's top move.` : '';
+      return {
+        headline: 'Draw',
+        body: `${p.playedMove} ends the game in a draw.${tail}`,
+      };
+    },
+    direct: (p, grade) => {
+      const tail = !isPositiveGrade(grade) && p.bestMove ? ` Engine #1: ${p.bestMove}.` : '';
+      return {
+        headline: 'Draw',
+        body: `${p.playedMove} ends the game in a draw.${tail}`,
+      };
+    },
+  },
+
   book: {
     warm: (p) => ({
-      headline: 'Right from the textbook',
+      headline: 'Opening book',
       body: p.openingName
-        ? `Great start! ${p.playedMove} follows the classic ${p.openingName}.`
-        : `Right from the opening book! ${p.playedMove} is well-tested theory.`,
+        ? `${p.playedMove} matches the opening book for ${p.openingName}.`
+        : `${p.playedMove} is listed in the opening book.`,
     }),
     direct: (p) => ({
       headline: 'Book move',
@@ -50,16 +155,16 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
       pickVariant(
         [
           {
-            headline: 'Spot on',
-            body: `${p.playedMove} was the strongest move on the board.`,
+            headline: 'Top engine move',
+            body: `${p.playedMove} matches Stockfish's top choice here.`,
           },
           {
-            headline: 'Top engine choice',
-            body: `Nicely played! ${p.playedMove} keeps maximum pressure in this position.`,
+            headline: 'Best move',
+            body: `Nice find — ${p.playedMove} is Stockfish's #1 move in this position.`,
           },
           {
-            headline: 'Bullseye',
-            body: `You found the exact top move with ${p.playedMove}. Keep that rhythm going!`,
+            headline: 'Exact match',
+            body: `${p.playedMove} is the strongest move according to Stockfish.`,
           },
         ],
         moveNum
@@ -67,9 +172,9 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
     direct: (p, _g, moveNum) =>
       pickVariant(
         [
-          { headline: 'Best move', body: `Best move. Keeps maximum pressure.` },
-          { headline: 'Best move', body: `${p.playedMove} matches the top engine choice.` },
-          { headline: 'Best move', body: `Strongest continuation with ${p.playedMove}.` },
+          { headline: 'Best move', body: `${p.playedMove} is Stockfish's top move.` },
+          { headline: 'Best move', body: `${p.playedMove} matches the #1 engine choice.` },
+          { headline: 'Best move', body: `Top engine choice: ${p.playedMove}.` },
         ],
         moveNum
       ),
@@ -80,16 +185,22 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
       pickVariant(
         [
           {
-            headline: 'Solid move',
-            body: `${p.playedMove} keeps things steady and playable${p.bestMove ? `, though ${p.bestMove} was slightly crisper` : ''}.`,
+            headline: 'Good move',
+            body: p.bestMove
+              ? `${p.playedMove} stays within 10% win chance of Stockfish's top choice (${p.bestMove}).`
+              : `${p.playedMove} stays within 10% win chance of the top engine line.`,
           },
           {
-            headline: 'Steady choice',
-            body: `A sensible move with ${p.playedMove}—just a tiny edge slipped away.`,
+            headline: 'Small gap',
+            body: p.bestMove
+              ? `${p.playedMove} loses less than 10% win chance. Stockfish preferred ${p.bestMove}.`
+              : `${p.playedMove} loses less than 10% win chance.`,
           },
           {
-            headline: 'Totally fine',
-            body: `${p.playedMove} keeps you comfortably in the game.`,
+            headline: 'Close to best',
+            body: p.bestMove
+              ? `Close to the engine line — ${p.bestMove} was Stockfish's #1 move.`
+              : `${p.playedMove} stays close to the top engine evaluation.`,
           },
         ],
         moveNum
@@ -97,9 +208,22 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
     direct: (p, _g, moveNum) =>
       pickVariant(
         [
-          { headline: 'Good move', body: `Minor edge lost.` },
-          { headline: 'Good move', body: `${p.playedMove} is playable${p.bestMove ? `; ${p.bestMove} was a touch sharper` : ''}.` },
-          { headline: 'Good move', body: `Small drop in accuracy.` },
+          {
+            headline: 'Good move',
+            body: p.bestMove
+              ? `Under 10% win-chance loss. Engine #1: ${p.bestMove}.`
+              : `Under 10% win-chance loss.`,
+          },
+          {
+            headline: 'Good move',
+            body: p.bestMove
+              ? `${p.playedMove} is within 10% win chance of ${p.bestMove}.`
+              : `${p.playedMove} stays within 10% win chance.`,
+          },
+          {
+            headline: 'Good move',
+            body: p.bestMove ? `Minor eval drop. Top move: ${p.bestMove}.` : `Minor eval drop.`,
+          },
         ],
         moveNum
       ),
@@ -107,41 +231,41 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
 
   great_only_move: {
     warm: (p) => ({
-      headline: 'What a find',
-      body: `${p.playedMove} was the only move that really worked here—everything else lost ground.`,
+      headline: 'Only strong move',
+      body: `${p.playedMove} is the engine's top choice, and the next best move drops at least 20% in win chance into a worse outcome zone.`,
     }),
     direct: (p) => ({
       headline: 'Only move',
-      body: `${p.playedMove} holds or wins the game; alternatives lose.`,
+      body: `${p.playedMove} leads the second-best engine move by at least 20% win chance.`,
     }),
   },
 
   brilliant_sacrifice: {
     warm: (p) => ({
-      headline: 'Bold and brilliant',
-      body: `Sacrificing your ${p.piece ?? 'piece'} with ${p.playedMove} breaks the position wide open for a winning attack!`,
+      headline: 'Sound sacrifice',
+      body: `${p.playedMove} sacrifices a ${p.piece ?? 'piece'} while matching or staying within 2% win chance of Stockfish's top move.`,
     }),
     direct: (p) => ({
       headline: 'Brilliant sacrifice',
-      body: `${p.playedMove} gives up material to force a winning advantage.`,
+      body: `${p.playedMove} sacrifices a ${p.piece ?? 'piece'} and stays sound in the engine evaluation.`,
     }),
   },
 
   missed_mate_in_1: {
     warm: (p) => ({
-      headline: 'Checkmate was waiting',
-      body: `Checkmate was right there! ${p.mateMove} would have ended the game immediately.`,
+      headline: 'Mate in 1 missed',
+      body: `${p.mateMove} would have delivered checkmate in one move.`,
     }),
     direct: (p) => ({
       headline: 'Missed mate in 1',
-      body: `Missed mate in 1: ${p.mateMove} wins on the spot.`,
+      body: `Missed mate in 1: ${p.mateMove} is checkmate.`,
     }),
   },
 
   allowed_mate_in_1: {
     warm: (p) => ({
-      headline: 'Watch out for mate',
-      body: `Ooh, careful—${p.playedMove} lets ${p.opponentSide ?? 'your opponent'} finish the game right away with ${p.mateMove}.`,
+      headline: 'Allows mate in 1',
+      body: `${p.playedMove} allows ${p.opponentSide ?? 'your opponent'} to deliver checkmate in one move with ${p.mateMove}.`,
     }),
     direct: (p) => ({
       headline: 'Allows mate in 1',
@@ -152,11 +276,11 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
   back_rank_threat: {
     warm: (p) => ({
       headline: 'Back-rank danger',
-      body: `Keep an eye on your back rank! Your king had no escape behind its pawns, allowing ${p.mateMove}.`,
+      body: `${p.playedMove} leaves your king on the back rank behind its pawns, allowing ${p.mateMove} toward a forced checkmate.`,
     }),
     direct: (p) => ({
       headline: 'Back-rank threat',
-      body: `Back-rank mate threat: ${p.mateMove} catches the trapped king.`,
+      body: `Back-rank mate threat: ${p.mateMove} targets the king on the back rank.`,
     }),
   },
 
@@ -169,8 +293,8 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
         };
       }
       return {
-        headline: 'Clever discovery',
-        body: `Moving your ${p.piece ?? 'piece'} to ${p.pieceSquare} uncovers your ${p.sliderPiece} on ${p.sliderSquare} aimed straight at the ${p.targetPiece} on ${p.targetSquare}.`,
+        headline: 'Discovered attack',
+        body: `Moving your ${p.piece ?? 'piece'} to ${p.pieceSquare} opens the line from your ${p.sliderPiece} on ${p.sliderSquare} to the ${p.targetPiece} on ${p.targetSquare}.`,
       };
     },
     direct: (p, grade) => {
@@ -191,13 +315,13 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
     warm: (p, grade) => {
       if (!isPositiveGrade(grade)) {
         return {
-          headline: 'Fork attempt missed something',
+          headline: 'Fork falls short',
           body: `${p.playedMove} attacks both the ${p.targetPiece} on ${p.targetSquare} and the ${p.secondTargetPiece} on ${p.secondTargetSquare}${strongerTail(p.bestMove)}`,
         };
       }
       return {
         headline: 'Double attack',
-        body: `Sneaky tactic! ${p.playedMove} forks both the ${p.targetPiece} on ${p.targetSquare} and the ${p.secondTargetPiece} on ${p.secondTargetSquare} at the same time.`,
+        body: `${p.playedMove} attacks both the ${p.targetPiece} on ${p.targetSquare} and the ${p.secondTargetPiece} on ${p.secondTargetSquare}.`,
       };
     },
     direct: (p, grade) => {
@@ -218,13 +342,13 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
     warm: (p, grade) => {
       if (!isPositiveGrade(grade)) {
         return {
-          headline: 'Pin falls slightly short',
-          body: `${p.playedMove} tries to pin the ${p.pinnedPiece} on ${p.pinnedSquare} to the ${p.behindPiece} on ${p.behindSquare}${strongerTail(p.bestMove)}`,
+          headline: 'Pin falls short',
+          body: `${p.playedMove} pins the ${p.pinnedPiece} on ${p.pinnedSquare} in front of the ${p.behindPiece} on ${p.behindSquare}${strongerTail(p.bestMove)}`,
         };
       }
       return {
-        headline: 'Pinning a defender',
-        body: `Nice idea—${p.playedMove} pins the ${p.pinnedPiece} on ${p.pinnedSquare} to the ${p.behindPiece} on ${p.behindSquare}. If it moves, the ${p.behindPiece} falls.`,
+        headline: 'Pinning a piece',
+        body: `${p.playedMove} pins the ${p.pinnedPiece} on ${p.pinnedSquare} in front of the ${p.behindPiece} on ${p.behindSquare}.`,
       };
     },
     direct: (p, grade) => {
@@ -236,7 +360,7 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
       }
       return {
         headline: 'Pin',
-        body: `${p.playedMove} locks the ${p.pinnedSquare} ${p.pinnedPiece} to the ${p.behindSquare} ${p.behindPiece}.`,
+        body: `${p.playedMove} pins the ${p.pinnedSquare} ${p.pinnedPiece} in front of the ${p.behindSquare} ${p.behindPiece}.`,
       };
     },
   },
@@ -245,13 +369,13 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
     warm: (p, grade) => {
       if (!isPositiveGrade(grade)) {
         return {
-          headline: 'Skewer came up short',
-          body: `${p.playedMove} tries to skewer the ${p.targetPiece} on ${p.targetSquare} and the ${p.behindPiece} on ${p.behindSquare}${strongerTail(p.bestMove)}`,
+          headline: 'Skewer falls short',
+          body: `${p.playedMove} skewers the ${p.targetPiece} on ${p.targetSquare} and the ${p.behindPiece} on ${p.behindSquare}${strongerTail(p.bestMove)}`,
         };
       }
       return {
-        headline: 'Sharp skewer',
-        body: `Great skewer! ${p.playedMove} forces the ${p.targetPiece} on ${p.targetSquare} aside so you can pick up the ${p.behindPiece} on ${p.behindSquare} right behind it.`,
+        headline: 'Skewer',
+        body: `${p.playedMove} attacks the ${p.targetPiece} on ${p.targetSquare} with the ${p.behindPiece} on ${p.behindSquare} directly behind it.`,
       };
     },
     direct: (p, grade) => {
@@ -263,7 +387,7 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
       }
       return {
         headline: 'Skewer',
-        body: `${p.playedMove} drives the ${p.targetSquare} ${p.targetPiece} away to target the ${p.behindSquare} ${p.behindPiece}.`,
+        body: `${p.playedMove} attacks the ${p.targetSquare} ${p.targetPiece} with the ${p.behindSquare} ${p.behindPiece} behind it.`,
       };
     },
   },
@@ -272,13 +396,13 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
     warm: (p, grade) => {
       if (!isPositiveGrade(grade)) {
         return {
-          headline: 'Trade came up short',
-          body: `${p.playedMove} clears the ${p.defenderPiece} guarding the ${p.targetPiece} on ${p.targetSquare}${strongerTail(p.bestMove)}`,
+          headline: 'Trade falls short',
+          body: `${p.playedMove} captures the ${p.defenderPiece} guarding the ${p.targetPiece} on ${p.targetSquare}${strongerTail(p.bestMove)}`,
         };
       }
       return {
-        headline: 'Clearing away the guard',
-        body: `Smart tactic—${p.playedMove} eliminates the ${p.defenderPiece} guarding the ${p.targetPiece} on ${p.targetSquare}, leaving it ready to win next.`,
+        headline: 'Removing the defender',
+        body: `${p.playedMove} captures the ${p.defenderPiece} guarding the ${p.targetPiece} on ${p.targetSquare}, leaving that square undefended.`,
       };
     },
     direct: (p, grade) => {
@@ -290,7 +414,7 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
       }
       return {
         headline: 'Removes the defender',
-        body: `${p.playedMove} clears the guard on the ${p.targetSquare} ${p.targetPiece}.`,
+        body: `${p.playedMove} clears the sole defender of the ${p.targetSquare} ${p.targetPiece}.`,
       };
     },
   },
@@ -298,18 +422,18 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
   hanging_piece: {
     warm: (p) => ({
       headline: `Left a ${p.piece ?? 'piece'} hanging`,
-      body: `Careful—${p.playedMove} left your ${p.piece ?? 'piece'} on ${p.pieceSquare} unprotected, letting ${p.opponentSide ?? 'your opponent'} pick it up with ${p.opponentReply}.`,
+      body: `${p.playedMove} leaves your ${p.piece ?? 'piece'} on ${p.pieceSquare} vulnerable to ${p.opponentReply}, which wins material.`,
     }),
     direct: (p) => ({
       headline: `Hangs the ${p.pieceSquare} ${p.piece ?? 'piece'}`,
-      body: `Hangs the ${p.pieceSquare} ${p.piece ?? 'piece'}. ${p.opponentSide ?? 'Opponent'} wins it with ${p.opponentReply}.`,
+      body: `Hangs the ${p.pieceSquare} ${p.piece ?? 'piece'}. ${p.opponentSide ?? 'Opponent'} wins material with ${p.opponentReply}.`,
     }),
   },
 
   missed_capture: {
     warm: (p) => ({
-      headline: 'Free material missed',
-      body: `So close! You had a chance to win the ${p.targetPiece} on ${p.targetSquare} with ${p.bestMove}.`,
+      headline: 'Missed material capture',
+      body: `${p.bestMove} would have won material by capturing the ${p.targetPiece} on ${p.targetSquare}.`,
     }),
     direct: (p) => ({
       headline: `Missed ${p.targetPiece} capture`,
@@ -321,13 +445,13 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
     warm: (p, grade) => {
       if (!isPositiveGrade(grade)) {
         return {
-          headline: 'Passed pawn pushed too soon',
-          body: `Your pawn on ${p.pawnSquare} is passed, though pushing it now rushed things${strongerTail(p.bestMove)}`,
+          headline: 'Passed pawn pushed',
+          body: `Your pawn on ${p.pawnSquare} has no opposing pawns ahead on its file or adjacent files${strongerTail(p.bestMove)}`,
         };
       }
       return {
-        headline: 'Dangerous passed pawn',
-        body: `Big push! Your pawn on ${p.pawnSquare} has no enemy pawns left to block it—it is marching straight toward promotion.`,
+        headline: 'Passed pawn',
+        body: `Your pawn on ${p.pawnSquare} has no opposing pawns ahead on its file or adjacent files.`,
       };
     },
     direct: (p, grade) => {
@@ -339,30 +463,30 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
       }
       return {
         headline: 'Passed pawn push',
-        body: `Passed pawn: ${p.pawnSquare} advances with no opposing pawns in front.`,
+        body: `Passed pawn: ${p.pawnSquare} has no opposing pawns ahead on its file or adjacent files.`,
       };
     },
   },
 
   early_castling: {
     warm: (p) => ({
-      headline: 'Time to tuck the king away',
-      body: `Getting your king safe early makes everything easier! Castling with ${p.bestMove} secures your king and brings your rook into the game.`,
+      headline: 'Castling was best',
+      body: `Castling with ${p.bestMove} was legal here and was Stockfish's top move.`,
     }),
     direct: (p) => ({
-      headline: 'King safety',
-      body: `Consider ${p.bestMove} to secure the king and activate the rook.`,
+      headline: 'Castling preferred',
+      body: `Top engine move: ${p.bestMove}.`,
     }),
   },
 
   repeated_opening_piece: {
     warm: (p) => ({
-      headline: 'Develop the rest of your team',
-      body: `Try not to move the same ${p.piece ?? 'piece'} twice so early. Bringing out a new piece like ${p.bestMove} gets more of your army into the fight.`,
+      headline: 'Same piece moved again',
+      body: `That ${p.piece ?? 'piece'} had already moved earlier while at least two minor pieces remain on their starting squares. Stockfish preferred ${p.bestMove}.`,
     }),
     direct: (p) => ({
-      headline: 'Opening habit',
-      body: `Avoid moving the same ${p.piece ?? 'piece'} twice early. Develop with ${p.bestMove}.`,
+      headline: 'Repeated opening move',
+      body: `${p.piece ?? 'Piece'} moved again with minor pieces still on starting squares. Engine #1: ${p.bestMove}.`,
     }),
   },
 
@@ -371,33 +495,33 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
       const label = GRADE_META[grade].label.toLowerCase();
       if (grade === 'blunder') {
         return {
-          headline: 'Tough turning point',
+          headline: 'Big evaluation drop',
           body: p.bestMove
-            ? `${p.playedMove} gave ${p.opponentSide ?? 'your opponent'} a big chance. ${p.bestMove} would have kept your position much safer.`
-            : `${p.playedMove} was a major swing for ${p.opponentSide ?? 'your opponent'}.`,
+            ? `${p.playedMove} dropped significant evaluation for ${p.side ?? 'your side'}. Stockfish preferred ${p.bestMove}.`
+            : `${p.playedMove} dropped significant evaluation for ${p.side ?? 'your side'}.`,
         };
       }
       if (grade === 'mistake') {
         return {
-          headline: 'A stumble here',
+          headline: 'Evaluation dropped',
           body: p.bestMove
-            ? `That ${label} let ${p.opponentSide ?? 'your opponent'} gain ground. ${p.bestMove} was the stronger way to play.`
-            : `${p.playedMove} handed ${p.opponentSide ?? 'your opponent'} a real advantage.`,
+            ? `${p.playedMove} was a ${label} by engine evaluation. Stockfish preferred ${p.bestMove}.`
+            : `${p.playedMove} was a ${label} by engine evaluation.`,
         };
       }
       if (grade === 'miss') {
         return {
-          headline: 'Chance slipped by',
+          headline: 'Stronger move available',
           body: p.bestMove
-            ? `You had a winning idea right here! ${p.bestMove} would have put you firmly ahead.`
-            : `A strong opportunity slipped past on ${p.playedMove}.`,
+            ? `Stockfish preferred ${p.bestMove}, which scored clearly higher than ${p.playedMove}.`
+            : `${p.playedMove} missed a higher-scoring engine move.`,
         };
       }
       return {
-        headline: 'Small slip',
+        headline: 'Small evaluation drop',
         body: p.bestMove
-          ? `Not a big blunder—just gave ${p.opponentSide ?? 'your opponent'} a little more breathing room. ${p.bestMove} kept tighter control.`
-          : `${p.playedMove} eased the pressure slightly.`,
+          ? `${p.playedMove} lost some win chance compared to the top engine line. Stockfish preferred ${p.bestMove}.`
+          : `${p.playedMove} lost some win chance compared to the top engine line.`,
       };
     },
     direct: (p, grade) => {
@@ -405,8 +529,8 @@ const TEMPLATES: Record<TacticalMotif['type'], VoiceTemplates> = {
       return {
         headline: label,
         body: p.bestMove
-          ? `${label}. Loses momentum; ${p.bestMove} was stronger.`
-          : `${label}. ${p.playedMove} gave up ground.`,
+          ? `${label}. Top engine move: ${p.bestMove}.`
+          : `${label}. ${p.playedMove} dropped evaluation.`,
       };
     },
   },

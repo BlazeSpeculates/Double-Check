@@ -226,6 +226,19 @@ test('detects Hanging Piece and Missed Capture', () => {
   );
   assert.equal(miss?.type, 'missed_capture');
   assert.equal(miss?.params.targetPiece, 'knight');
+
+  // Good move with 7% delta (< 10% inaccuracy threshold) must not be tagged as missed_capture
+  const goodMove = detectMissedCapture(
+    baseCtx({
+      fenBefore: beforeCap,
+      uci: 'e1f1',
+      bestMoveUci: 'e4c6',
+      bestMoveSan: 'Bxc6+',
+      deltaWinPct: 7,
+      grade: 'good',
+    })
+  );
+  assert.equal(goodMove, null);
 });
 
 test('detects Passed Pawn Push, Early Castling Reminder, and Repeated Opening Piece', () => {

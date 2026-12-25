@@ -4,6 +4,37 @@ All notable changes to **Double Check ++** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-25
+
+### Added
+- **Open-Source License & Attributions (`LICENSE`, `CREDITS.md`):** Added the GNU Affero General Public License v3.0 (`LICENSE`) and a comprehensive `CREDITS.md` covering Stockfish 19 Lite / Stockfish 10, Chessground, sound sets, 2D board textures, all 14 piece sets, Lichess CC0 opening data, `chess.js`, and explicit non-commercial exclusions.
+- **Light / Dark / Device Color Schemes (`src/data/appearance.ts`, `src/index.css`, `index.html`, `src/App.tsx`):** Added `dc_color_scheme` persistence with `matchMedia('(prefers-color-scheme: dark)')` live syncing, a pre-paint anti-flash script, semantic `dc-*` CSS custom properties, and Light/Dark-aware styling for the evaluation graph and promotion dialog.
+- **Lichess Sound Sets & Volume Slider (`public/sounds/`, `src/utils/sounds.ts`):** Replaced the previous sounds with 4 AGPLv3+ sets (**SFX** default, **Piano**, **NES**, **Futuristic** — 24 local MP3s by Enigmahack; `Standard` not copied and `lisp` excluded) plus **Silent** and a `0–100%` volume slider powered by Web Audio `GainNode` for reliable iOS Safari volume control. Defers `AudioContext` creation until the first user gesture to avoid browser autoplay warnings. *(Note: in all four Lichess sets, `Checkmate.mp3` symlinks to `Check.mp3`, and separate `Castle` / `Promote` files do not exist; castling and non-capturing promotions play `Move.mp3`, capturing promotions play `Capture.mp3`, checks play `Check.mp3`, and endings play `Victory.mp3`, `Defeat.mp3`, or `Draw.mp3`.)*
+- **Lichess-Inspired Theme Menu (`src/components/AppearancePicker.tsx`):** Organized settings into **Appearance** (`Light` / `Dark` / `Device`), **Sound**, **Board** (2D only), and **Piece set** sections alongside **Show Coordinates** and **Keyboard Hints** toggles (no roundness slider or background image picker).
+- **14 Free Piece Sets (168 SVGs) & 12 2D Board Themes (`public/pieces/`, `public/boards/`, `src/data/appearance.ts`, `src/index.css`):** Added 8 free piece sets (`fantasy`, `firi`, `kiwen-suwi`, `mpchess`, `pirouetti`, `pixel`, `letter`, `shapes`) and 4 AGPLv3+ Lichess 2D boards (`wood`, `maple`, `blue-marble`, `newspaper`). Excluded all `CC BY-NC-SA` / non-free assets (`chessboart.svg`, `horsey`, `totoy`, `papercut`, `california`, etc.).
+- **Premoves in Play vs. Computer (`src/components/PlayScreen.tsx`, `src/components/ChessgroundBoard.tsx`):** Enabled Chessground premove queueing during Stockfish's turn with automatic execution when legal and clean cancellation on takeback, new game, or game end.
+- **Autosave, Saved Games History & PGN Export (`src/data/gameStorage.ts`, `src/components/HomeScreen.tsx`, `src/components/PlayScreen.tsx`, `src/components/ReviewWorkspace.tsx`, `src/App.tsx`):** Persists the active Play match (resuming after reload), active tab, finished Play games, and reviewed user PGNs in `localStorage` (`dc_saved_games`), with one-click Review, PGN download export, and delete controls.
+- **Checkmate, Stalemate & Draw Coaching Motifs (`src/types.ts`, `src/analysis/pgnParser.ts`, `src/analysis/reviewPipeline.ts`, `src/tactics/motifs.ts`, `src/coach/templates.ts`, `src/coach/coachEngine.test.ts`):** Added `checkmate`, `stalemate`, `draw_repetition`, `draw_insufficient`, `draw_fifty_move`, and `draw` motifs in both Warm and Direct voices plus unit tests covering Scholar's Mate, Fool's Mate, stalemate, threefold repetition, insufficient material, and the 50-move rule.
+- **Fact-Only Coaching Verification Tests (`src/coach/coachEngine.test.ts`, `src/tactics/motifs.test.ts`):** Added regression checks ensuring zero banned generic claims across every motif × grade combination and verifying `Good` moves (`7%` delta) are not flagged as `missed_capture`.
+
+### Changed
+- **Depth 14 Review Analysis (`src/engine/stockfishWorker.ts`):** Raised upfront review analysis to **depth 14** with a relaxed move-time safety cap.
+- **Fact-Only Coaching Copy (`src/coach/templates.ts`):** Rewrote Warm and Direct templates so statements only reflect facts verified by the board or engine, removing filler claims like *"keeps maximum pressure"*, *"loses momentum"*, and *"breathing room"*.
+- **Version Bump & Docs (`package.json`, `src/version.ts`, `README.md`, `CHANGELOG.md`, `src/v120.test.ts`):** Bumped release version from `1.3.0` to **`1.4.0`** and updated `README.md` to match current assets, features, license, and test count (72 unit tests).
+
+### Fixed
+- **Duplicate Sample Games in Saved History (`src/App.tsx`, `src/components/HomeScreen.tsx`):** Clicking built-in `SAMPLE_GAMES` now passes `{ skipSave: true }` so sample games no longer duplicate into `dc_saved_games`; user-pasted PGN reviews and finished Play vs. Computer matches continue to autosave normally.
+- **Active Move Contrast in Light & Dark Modes (`src/components/MoveList.tsx`, `src/components/PlayScreen.tsx`):** Replaced translucent `bg-[#364e63]/65` active move highlighting with solid high-contrast `bg-[#2b4865] text-[#ffffff]` across both Light and Dark themes.
+- **Saved-Game Delete Icon Hover (`src/components/HomeScreen.tsx`):** Changed `dark:text-[#fca5a5]` to `dark:hover:text-[#fca5a5]` on the delete `Trash2` button so it stays subtle until hovered in Dark mode.
+- **`detectMissedCapture` Threshold Alignment (`src/tactics/motifs.ts`):** Updated the delta guard from hardcoded `6` to `GRADE_THRESHOLDS.inaccuracy` (`10`) so `Good` moves (`< 10%` drop) are never scolded as missed captures while `miss`, `mistake`, and `blunder` remain handled.
+- **Stale `playerSide` Closure in Random Games (`src/components/PlayScreen.tsx`):** Passed `moverPlayerSide` explicitly into `triggerBotTurn` so `emitMoveSound` always uses the active game's side right after starting a new **Random** match.
+- **Premature Takeback as Black (`src/components/PlayScreen.tsx`):** Disabled the **Takeback** button when `playerSide === 'b' && moves.length <= 1` before Black has played a move.
+- **Light Mode Swatch & Coordinate Polish (`src/components/PlayScreen.tsx`, `src/components/ReviewWorkspace.tsx`, `src/components/SummaryPanel.tsx`, `src/index.css`):** Kept Black-side indicator dots dark charcoal in Light mode and darkened Wood board light-square coordinates for stronger contrast.
+
+### Removed
+- **Unused `ScanningScreen` Component:** Deleted unused `src/components/ScanningScreen.tsx` (replaced by `AnalysisProgressScreen.tsx`).
+- **Stale `clean` Script Target (`package.json`):** Updated `"clean"` from `"rm -rf dist server.js"` to `"rm -rf dist"`.
+
 ## [1.3.0] - 2026-12-21
 
 ### Added

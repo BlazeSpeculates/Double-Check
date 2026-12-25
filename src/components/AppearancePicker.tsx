@@ -1,22 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Palette, X, Check } from 'lucide-react';
+import { Palette, X, Check, Sun, Moon, Monitor, Volume2, VolumeX } from 'lucide-react';
 import {
   BOARD_THEMES,
+  COLOR_SCHEMES,
   PIECE_SETS,
   getPieceAssetUrl,
   type BoardThemeId,
+  type ColorSchemePreference,
   type PieceSetId,
 } from '../data/appearance';
+import { SOUND_SETS, previewSoundSet, type SoundSetId } from '../utils/sounds';
 
 interface AppearancePickerProps {
   pieceSet: PieceSetId;
   boardTheme: BoardThemeId;
+  colorScheme: ColorSchemePreference;
   showCoords: boolean;
   showKeyHints: boolean;
+  soundSet: SoundSetId;
+  soundVolume: number;
   onChangePieceSet: (setId: PieceSetId) => void;
   onChangeBoardTheme: (themeId: BoardThemeId) => void;
+  onChangeColorScheme: (pref: ColorSchemePreference) => void;
   onToggleShowCoords: () => void;
   onToggleShowKeyHints: () => void;
+  onChangeSoundSet: (setId: SoundSetId) => void;
+  onChangeSoundVolume: (volume: number) => void;
 }
 
 const PREVIEW_PIECES: ReadonlyArray<{
@@ -32,20 +41,32 @@ const PREVIEW_PIECES: ReadonlyArray<{
   { color: 'b', type: 'p', isLight: false },
 ];
 
+const SCHEME_ICONS: Record<ColorSchemePreference, React.ReactNode> = {
+  light: <Sun className="w-3.5 h-3.5" />,
+  dark: <Moon className="w-3.5 h-3.5" />,
+  device: <Monitor className="w-3.5 h-3.5" />,
+};
+
 /**
- * Compact Appearance button + popover allowing instant switching between
- * 6 local FOSS vector piece sets (showing all 6 unique piece silhouettes)
- * and 6 CSS board themes (persisted in localStorage).
+ * Lichess-inspired Theme menu with four sections:
+ * Sound, Board (2D only), Piece set, and Light / Dark / Device theme.
+ * No roundness slider or background image picker.
  */
 export const AppearancePicker: React.FC<AppearancePickerProps> = ({
   pieceSet,
   boardTheme,
+  colorScheme,
   showCoords,
   showKeyHints,
+  soundSet,
+  soundVolume,
   onChangePieceSet,
   onChangeBoardTheme,
+  onChangeColorScheme,
   onToggleShowCoords,
   onToggleShowKeyHints,
+  onChangeSoundSet,
+  onChangeSoundVolume,
 }) => {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -77,49 +98,221 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label="Board and piece appearance"
-        title="Appearance: piece sets & board themes"
+        aria-label="Theme, board, pieces, and sound settings"
+        title="Theme: Sound, Board, Piece set & Light/Dark"
         data-testid="appearance-trigger"
         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[34px] ${
           open
-            ? 'bg-[#2f2b25] border-[#d4a24c]/70 text-[#f5f2eb]'
-            : 'bg-[#23211d] border-[#312e29] text-[#c9c4ba] hover:text-[#f5f2eb] hover:border-[#464139]'
+            ? 'bg-dc-surface-raised border-[#d4a24c]/70 text-dc-ink'
+            : 'bg-dc-surface border-dc-border text-dc-ink-body hover:text-dc-ink hover:border-dc-border-strong'
         }`}
       >
-        <Palette className="w-3.5 h-3.5 text-[#d4a24c]" />
+        <Palette className="w-3.5 h-3.5 text-dc-accent-text" />
         <span className="hidden sm:inline">Theme</span>
       </button>
 
       {open && (
         <div
           role="dialog"
-          aria-label="Appearance settings"
+          aria-label="Theme settings"
           data-testid="appearance-popover"
-          className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[64px] sm:top-[calc(100%+10px)] sm:w-[376px] max-h-[calc(100vh-84px)] overflow-y-auto dc-scroll bg-[#23211d] border border-[#38342e] rounded-xl shadow-2xl p-4 space-y-4 z-50"
+          className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[64px] sm:top-[calc(100%+10px)] sm:w-[392px] max-h-[calc(100vh-84px)] overflow-y-auto dc-scroll bg-dc-surface border border-dc-border-strong rounded-xl shadow-2xl p-4 space-y-4 z-50"
         >
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#2e2b26]">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-dc-border">
             <div>
-              <h3 className="text-sm font-semibold text-[#f5f2eb]">Appearance</h3>
-              <p className="text-[11px] text-[#9e998f]">
+              <h3 className="text-sm font-semibold text-dc-ink">Theme</h3>
+              <p className="text-[11px] text-dc-ink-muted">
                 Saved automatically in your browser
               </p>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label="Close appearance settings"
-              className="p-1.5 rounded-md text-[#9e998f] hover:text-[#f5f2eb] hover:bg-[#2f2b25] transition-colors"
+              aria-label="Close theme settings"
+              className="p-1.5 rounded-md text-dc-ink-muted hover:text-dc-ink hover:bg-dc-surface-raised transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Piece Set Selector — all 6 unique silhouettes per card */}
-          <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9e998f]">
-              Piece Set
+          {/* 1. Light / Dark / Device Theme */}
+          <section className="space-y-2" aria-labelledby="theme-mode-heading">
+            <div
+              id="theme-mode-heading"
+              className="text-[11px] font-semibold uppercase tracking-wider text-dc-ink-muted"
+            >
+              Appearance
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div
+              className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-dc-surface-inset border border-dc-border"
+              role="radiogroup"
+              aria-label="Color theme"
+            >
+              {COLOR_SCHEMES.map((opt) => {
+                const selected = opt.id === colorScheme;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => onChangeColorScheme(opt.id)}
+                    data-testid={`color-scheme-${opt.id}`}
+                    className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                      selected
+                        ? 'bg-dc-surface text-dc-ink shadow-xs border border-dc-border-strong'
+                        : 'border border-transparent text-dc-ink-muted hover:text-dc-ink'
+                    }`}
+                  >
+                    {SCHEME_ICONS[opt.id]}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 2. Sound */}
+          <section className="space-y-2.5 pt-2.5 border-t border-dc-border" aria-labelledby="theme-sound-heading">
+            <div className="flex items-center justify-between gap-2">
+              <div
+                id="theme-sound-heading"
+                className="text-[11px] font-semibold uppercase tracking-wider text-dc-ink-muted"
+              >
+                Sound
+              </div>
+              <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[11px] text-dc-ink-muted">
+                {soundSet === 'silent' ? (
+                  <>
+                    <VolumeX className="w-3 h-3" />
+                    Muted
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-3 h-3" />
+                    {soundVolume}%
+                  </>
+                )}
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1">
+              {SOUND_SETS.map((opt) => {
+                const selected = opt.id === soundSet;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangeSoundSet(opt.id)}
+                    aria-pressed={selected}
+                    data-testid={`sound-set-${opt.id}`}
+                    className={`px-1 py-1.5 rounded-md border text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      selected
+                        ? 'bg-dc-surface-raised border-[#d4a24c] text-dc-ink'
+                        : 'bg-dc-surface-inset border-dc-border text-dc-ink-muted hover:border-dc-border-strong hover:text-dc-ink'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <label className="flex items-center gap-2.5 text-xs text-dc-ink-body">
+              <span className="sr-only">Sound volume</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={soundVolume}
+                disabled={soundSet === 'silent'}
+                onChange={(e) => onChangeSoundVolume(Number(e.target.value))}
+                onPointerUp={() => previewSoundSet(soundSet, soundVolume)}
+                onKeyUp={() => previewSoundSet(soundSet, soundVolume)}
+                data-testid="sound-volume-slider"
+                className="w-full accent-[#d4a24c] disabled:opacity-40 cursor-pointer"
+              />
+            </label>
+          </section>
+
+          {/* 3. Board (2D only) */}
+          <section className="space-y-2 pt-2.5 border-t border-dc-border" aria-labelledby="theme-board-heading">
+            <div className="flex items-center justify-between gap-2">
+              <div
+                id="theme-board-heading"
+                className="text-[11px] font-semibold uppercase tracking-wider text-dc-ink-muted"
+              >
+                Board
+              </div>
+              <span className="text-[10px] text-dc-ink-subtle">2D · {BOARD_THEMES.length} boards</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {BOARD_THEMES.map((theme) => {
+                const selected = theme.id === boardTheme;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    onClick={() => onChangeBoardTheme(theme.id)}
+                    aria-pressed={selected}
+                    data-testid={`board-theme-${theme.id}`}
+                    className={`flex flex-col items-center gap-1.5 p-1.5 rounded-lg border text-center transition-colors ${
+                      selected
+                        ? 'bg-dc-surface-raised border-[#d4a24c] ring-1 ring-[#d4a24c]/40'
+                        : 'bg-dc-surface-inset border-dc-border hover:border-dc-border-strong'
+                    }`}
+                  >
+                    {theme.imageUrl ? (
+                      <div
+                        className="w-full aspect-[2/1] rounded overflow-hidden border border-black/30"
+                        aria-hidden="true"
+                        style={{
+                          backgroundColor: theme.lightBg,
+                          backgroundImage: `url(${theme.imageUrl})`,
+                          backgroundSize: '400% 800%',
+                          backgroundPosition: '0% 0%',
+                          backgroundRepeat: 'no-repeat',
+                        }}
+                      />
+                    ) : (
+                      <div
+                        className="w-full aspect-[2/1] grid grid-cols-2 rounded overflow-hidden border border-black/30"
+                        aria-hidden="true"
+                      >
+                        <span
+                          style={{
+                            backgroundColor: theme.lightBg,
+                            backgroundImage: theme.textureLight,
+                          }}
+                        />
+                        <span
+                          style={{
+                            backgroundColor: theme.darkBg,
+                            backgroundImage: theme.textureDark,
+                          }}
+                        />
+                      </div>
+                    )}
+                    <span className="text-[11px] font-medium text-dc-ink truncate w-full">
+                      {theme.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 4. Piece Set (14 free/libre sets) */}
+          <section className="space-y-2 pt-2.5 border-t border-dc-border" aria-labelledby="theme-pieces-heading">
+            <div className="flex items-center justify-between gap-2">
+              <div
+                id="theme-pieces-heading"
+                className="text-[11px] font-semibold uppercase tracking-wider text-dc-ink-muted"
+              >
+                Piece set
+              </div>
+              <span className="text-[10px] text-dc-ink-subtle">{PIECE_SETS.length} free sets</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 max-h-[268px] overflow-y-auto dc-scroll pr-0.5">
               {PIECE_SETS.map((option) => {
                 const selected = option.id === pieceSet;
                 return (
@@ -129,14 +322,14 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
                     onClick={() => onChangePieceSet(option.id)}
                     aria-pressed={selected}
                     data-testid={`piece-set-${option.id}`}
-                    className={`flex flex-col items-start gap-2 p-2 rounded-lg border text-left transition-colors ${
+                    className={`flex flex-col items-start gap-1.5 p-2 rounded-lg border text-left transition-colors ${
                       selected
-                        ? 'bg-[#2f2b25] border-[#d4a24c] ring-1 ring-[#d4a24c]/40'
-                        : 'bg-[#1a1815] border-[#312e29] hover:border-[#49443c]'
+                        ? 'bg-dc-surface-raised border-[#d4a24c] ring-1 ring-[#d4a24c]/40'
+                        : 'bg-dc-surface-inset border-dc-border hover:border-dc-border-strong'
                     }`}
                   >
                     <div
-                      className="w-full grid grid-cols-6 rounded overflow-hidden border border-black/35"
+                      className="w-full grid grid-cols-6 rounded overflow-hidden border border-black/30"
                       aria-hidden="true"
                     >
                       {PREVIEW_PIECES.map((piece) => (
@@ -158,73 +351,26 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
                     </div>
                     <div className="w-full flex items-center justify-between gap-1.5 min-w-0">
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[#f5f2eb] truncate">
+                        <div className="text-xs font-semibold text-dc-ink truncate">
                           {option.label}
                         </div>
-                        <div className="text-[10px] text-[#9e998f] truncate">
+                        <div className="text-[10px] text-dc-ink-muted truncate">
                           {option.license}
                         </div>
                       </div>
                       {selected && (
-                        <Check className="w-3.5 h-3.5 text-[#d4a24c] shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-dc-accent-text shrink-0" />
                       )}
                     </div>
                   </button>
                 );
               })}
             </div>
-          </div>
-
-          {/* Board Theme Selector */}
-          <div className="space-y-2 pt-2.5 border-t border-[#2e2b26]">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9e998f]">
-              Board Theme
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {BOARD_THEMES.map((theme) => {
-                const selected = theme.id === boardTheme;
-                return (
-                  <button
-                    key={theme.id}
-                    type="button"
-                    onClick={() => onChangeBoardTheme(theme.id)}
-                    aria-pressed={selected}
-                    data-testid={`board-theme-${theme.id}`}
-                    className={`flex flex-col items-center gap-1.5 p-2 rounded-lg border text-center transition-colors ${
-                      selected
-                        ? 'bg-[#2f2b25] border-[#d4a24c] ring-1 ring-[#d4a24c]/40'
-                        : 'bg-[#1a1815] border-[#312e29] hover:border-[#49443c]'
-                    }`}
-                  >
-                    <div
-                      className="w-full aspect-[2/1] grid grid-cols-2 rounded overflow-hidden border border-black/35"
-                      aria-hidden="true"
-                    >
-                      <span
-                        style={{
-                          backgroundColor: theme.lightBg,
-                          backgroundImage: theme.textureLight,
-                        }}
-                      />
-                      <span
-                        style={{
-                          backgroundColor: theme.darkBg,
-                          backgroundImage: theme.textureDark,
-                        }}
-                      />
-                    </div>
-                    <span className="text-[11px] font-medium text-[#edeae3] truncate w-full">
-                      {theme.label.replace(' / Wood', '')}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          </section>
 
           {/* Subtle Board & Navigation Toggles */}
-          <div className="space-y-2 pt-2.5 border-t border-[#2e2b26]">
-            <label className="flex items-center justify-between gap-2 text-xs text-[#d6d3cd] cursor-pointer select-none">
+          <div className="space-y-2 pt-2.5 border-t border-dc-border">
+            <label className="flex items-center justify-between gap-2 text-xs text-dc-ink-body cursor-pointer select-none">
               <span>Show Coordinates</span>
               <input
                 type="checkbox"
@@ -234,7 +380,7 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
                 data-testid="toggle-coords"
               />
             </label>
-            <label className="flex items-center justify-between gap-2 text-xs text-[#d6d3cd] cursor-pointer select-none">
+            <label className="flex items-center justify-between gap-2 text-xs text-dc-ink-body cursor-pointer select-none">
               <span>Keyboard Hints</span>
               <input
                 type="checkbox"

@@ -93,6 +93,23 @@ export function parsePgnGame(rawInput: string): ParsePgnResult | ParsePgnError {
     }
     const fenAfter = replay.fen();
     const uci = `${executed.from}${executed.to}${executed.promotion ?? ''}`;
+    const isCheckmate = replay.isCheckmate();
+    const isStalemate = replay.isStalemate();
+    const isThreefold = replay.isThreefoldRepetition();
+    const isInsufficient = replay.isInsufficientMaterial();
+    const isFiftyMove = replay.isDrawByFiftyMoves();
+    const isDraw = replay.isDraw();
+    const drawReason = isStalemate
+      ? 'stalemate'
+      : isThreefold
+        ? 'threefold_repetition'
+        : isInsufficient
+          ? 'insufficient_material'
+          : isFiftyMove
+            ? 'fifty_move'
+            : isDraw
+              ? 'draw'
+              : undefined;
     plies.push({
       ply: i + 1,
       moveNumber: fullMoveFromFen,
@@ -107,7 +124,10 @@ export function parsePgnGame(rawInput: string): ParsePgnResult | ParsePgnError {
       fenBefore,
       fenAfter,
       isCheck: replay.isCheck(),
-      isCheckmate: replay.isCheckmate(),
+      isCheckmate,
+      isStalemate,
+      isDraw,
+      drawReason,
     });
   }
 
@@ -115,6 +135,8 @@ export function parsePgnGame(rawInput: string): ParsePgnResult | ParsePgnError {
   const last = plies[plies.length - 1];
   if (result === '*' && last?.isCheckmate) {
     result = last.side === 'w' ? '1-0' : '0-1';
+  } else if (result === '*' && last?.isDraw) {
+    result = '1/2-1/2';
   }
 
   return {

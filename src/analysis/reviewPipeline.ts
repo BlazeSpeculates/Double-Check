@@ -96,7 +96,9 @@ export function buildGameReview(
     const evalBefore: EvalScore = beforeAnalysis?.lines[0]?.score ?? { cp: 0 };
     const evalAfter: EvalScore = ply.isCheckmate
       ? { mate: 0 }
-      : (afterAnalysis?.lines[0]?.score ?? evalBefore);
+      : ply.isStalemate || ply.isDraw
+        ? { cp: 0 }
+        : (afterAnalysis?.lines[0]?.score ?? evalBefore);
 
     const winPctBefore = getSideWinPct(evalBefore, ply.side);
     const winPctAfter = getSideWinPct(evalAfter, ply.side, checkmateWinner);
@@ -153,6 +155,9 @@ export function buildGameReview(
       fenAfter: ply.fenAfter,
       isCheck: ply.isCheck,
       isCheckmate: ply.isCheckmate,
+      isStalemate: ply.isStalemate,
+      isDraw: ply.isDraw,
+      drawReason: ply.drawReason,
       evalBeforeWhite: evalBefore,
       evalAfterWhite: evalAfter,
       winPctBefore,
@@ -169,7 +174,9 @@ export function buildGameReview(
 
     // Build "Show Me Why" PV playback (2–4 follow-up moves) with dynamic grade-appropriate label
     let showMeWhy: AnalyzedMove['showMeWhy'] = null;
-    if (grade === 'miss' && pvBefore[0]?.uciMoves.length) {
+    if (ply.isCheckmate) {
+      showMeWhy = null;
+    } else if (grade === 'miss' && pvBefore[0]?.uciMoves.length) {
       const uciSlice = pvBefore[0].uciMoves.slice(0, 4);
       const sanSlice = uciLineToSan(ply.fenBefore, uciSlice, 4);
       if (sanSlice.length >= 1) {

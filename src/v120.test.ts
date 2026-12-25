@@ -15,7 +15,20 @@ import {
 import { parsePgnGame } from './analysis/pgnParser';
 import { buildGameReview } from './analysis/reviewPipeline';
 import { SAMPLE_GAMES } from './data/sampleGames';
-import { getPiecePreloadUrls } from './data/appearance';
+import {
+  COLOR_SCHEME_STORAGE_KEY,
+  BOARD_THEME_STORAGE_KEY,
+  PIECE_SET_STORAGE_KEY,
+  getPiecePreloadUrls,
+  isValidColorScheme,
+  loadSavedBoardTheme,
+  loadSavedColorScheme,
+  loadSavedPieceSet,
+  resolveColorScheme,
+  saveBoardTheme,
+  saveColorScheme,
+  savePieceSet,
+} from './data/appearance';
 import {
   createWheelStepState,
   precomputeGameBoardStates,
@@ -39,10 +52,10 @@ function makeMockPositionAnalysis(fen: string, cp: number, bestMove = 'e2e4'): P
   };
 }
 
-test('v1.3.0 version matches package.json and Stockfish 19 Lite assets are bundled', () => {
+test('v1.4.0 version matches package.json and Stockfish 19 Lite assets are bundled', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(APP_VERSION, '1.3.0');
-  assert.equal(pkg.version, '1.3.0');
+  assert.equal(APP_VERSION, '1.4.0');
+  assert.equal(pkg.version, '1.4.0');
 
   assert.ok(fs.existsSync(path.resolve('public/stockfish/stockfish-19-lite-single.js')));
   assert.ok(fs.existsSync(path.resolve('public/stockfish/stockfish-19-lite-single.wasm')));
@@ -164,16 +177,16 @@ test('upfront buildGameReview produces complete 100%-graded review with opening 
   );
 });
 
-test('getPiecePreloadUrls returns 72 deduplicated SVG URLs prioritizing active set and drawer previews', () => {
+test('getPiecePreloadUrls returns 168 deduplicated SVG URLs prioritizing active set and drawer previews', () => {
   const urls = getPiecePreloadUrls('merida');
-  assert.equal(urls.length, 72);
-  assert.equal(new Set(urls).size, 72);
+  assert.equal(urls.length, 168);
+  assert.equal(new Set(urls).size, 168);
 
   for (let i = 0; i < 12; i++) {
     assert.ok(urls[i].startsWith('/pieces/merida/'), `Expected merida first, got ${urls[i]}`);
   }
 
-  const previewBlock = urls.slice(12, 12 + 30);
+  const previewBlock = urls.slice(12, 12 + 13 * 6);
   const previewSuffixes = new Set(['wK.svg', 'bQ.svg', 'wR.svg', 'bB.svg', 'wN.svg', 'bP.svg']);
   for (const url of previewBlock) {
     const file = path.basename(url);
@@ -184,6 +197,49 @@ test('getPiecePreloadUrls returns 72 deduplicated SVG URLs prioritizing active s
     const diskPath = path.resolve('public', url.replace(/^\//, ''));
     assert.ok(fs.existsSync(diskPath), `Missing piece SVG at ${diskPath}`);
   }
+});
+
+test('colorScheme, boardTheme, and pieceSet validation and persistence work via storage', () => {
+  assert.equal(isValidColorScheme('light'), true);
+  assert.equal(isValidColorScheme('dark'), true);
+  assert.equal(isValidColorScheme('device'), true);
+  assert.equal(isValidColorScheme('sepia'), false);
+
+  assert.equal(resolveColorScheme('light', true), 'light');
+  assert.equal(resolveColorScheme('dark', false), 'dark');
+  assert.equal(resolveColorScheme('device', true), 'dark');
+  assert.equal(resolveColorScheme('device', false), 'light');
+
+  const map = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      map.set(k, v);
+    },
+    removeItem: (k: string) => {
+      map.delete(k);
+    },
+  };
+
+  assert.equal(loadSavedColorScheme(storage), 'dark');
+  saveColorScheme('device', storage);
+  assert.equal(map.get(COLOR_SCHEME_STORAGE_KEY), 'device');
+  assert.equal(loadSavedColorScheme(storage), 'device');
+
+  saveBoardTheme('newspaper', storage);
+  assert.equal(map.get(BOARD_THEME_STORAGE_KEY), 'newspaper');
+  assert.equal(loadSavedBoardTheme(storage), 'newspaper');
+
+  savePieceSet('pixel', storage);
+  assert.equal(map.get(PIECE_SET_STORAGE_KEY), 'pixel');
+  assert.equal(loadSavedPieceSet(storage), 'pixel');
+
+  map.set(COLOR_SCHEME_STORAGE_KEY, 'invalid');
+  map.set(BOARD_THEME_STORAGE_KEY, 'chessboart');
+  map.set(PIECE_SET_STORAGE_KEY, 'california');
+  assert.equal(loadSavedColorScheme(storage), 'dark');
+  assert.equal(loadSavedBoardTheme(storage), 'brown');
+  assert.equal(loadSavedPieceSet(storage), 'cburnett');
 });
 
 test('processWheelDelta handles discrete ticks & trackpad accumulation with leading-edge response, and precomputeGameBoardStates caches all plies', () => {

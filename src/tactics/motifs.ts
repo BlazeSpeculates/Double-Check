@@ -1,5 +1,6 @@
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js';
-import type { EvalScore, MoveGrade, PVLine, Side, TacticalMotif } from '../types';
+import type { DrawReason, EvalScore, MoveGrade, PVLine, Side, TacticalMotif } from '../types';
+import { GRADE_THRESHOLDS } from '../analysis/grading';
 import { scoreForSide } from '../analysis/winChance';
 import {
   computeMoveSEE,
@@ -25,6 +26,9 @@ export interface MotifContext {
   fenAfter: string;
   isCheck: boolean;
   isCheckmate: boolean;
+  isStalemate?: boolean;
+  isDraw?: boolean;
+  drawReason?: DrawReason;
   evalBeforeWhite: EvalScore;
   evalAfterWhite: EvalScore;
   winPctBefore: number;
@@ -615,11 +619,16 @@ export function detectHangingPiece(ctx: MotifContext): TacticalMotif | null {
 
 /**
  * 3b. Missed Capture:
- * Best move was a positive-SEE capture (>= 1 pawn) and the played move dropped >= 150cp / >= 8% win chance.
+ * Best move was a positive-SEE capture (>= 1 pawn) and the played move dropped >= inaccuracy threshold (10% win chance) or was Miss/Mistake/Blunder.
  */
 export function detectMissedCapture(ctx: MotifContext): TacticalMotif | null {
   if (!ctx.bestMoveUci || ctx.uci === ctx.bestMoveUci) return null;
-  if (ctx.deltaWinPct < 6 && ctx.grade !== 'miss' && ctx.grade !== 'mistake' && ctx.grade !== 'blunder') {
+  if (
+    ctx.deltaWinPct < GRADE_THRESHOLDS.inaccuracy &&
+    ctx.grade !== 'miss' &&
+    ctx.grade !== 'mistake' &&
+    ctx.grade !== 'blunder'
+  ) {
     return null;
   }
 
@@ -761,6 +770,78 @@ export function detectTopMotif(ctx: MotifContext): TacticalMotif {
   const bestSan = ctx.bestMoveSan ?? uciToSan(ctx.fenBefore, ctx.bestMoveUci) ?? undefined;
   const side = sideLabel(ctx.side);
   const opponentSide = sideLabel(oppositeColor(ctx.side));
+
+  // PRIORITY 0: Game-ending moves (Checkmate, Stalemate, Draws) verified from flags or fenAfter
+  let fenCheckmate = ctx.isCheckmate;
+  let fenStalemate = Boolean(ctx.isStalemate);
+  let fenDrawReason: DrawReason | undefined = ctx.drawReason;
+  if (!fenCheckmate && (!fenStalemate || !fenDrawReason)) {
+    try {
+      const afterBoard = new Chess(ctx.fenAfter);
+      if (afterBoard.isCheckmate()) {
+        fenCheckmate = true;
+      } else if (afterBoard.isStalemate()) {
+        fenStalemate = true;
+        fenDrawReason = 'stalemate';
+      } else if (!fenDrawReason && afterBoard.isInsufficientMaterial()) {
+        fenDrawReason = 'insufficient_material';
+      } else if (!fenDrawReason && afterBoard.isDrawByFiftyMoves()) {
+        fenDrawReason = 'fifty_move';
+      } else if (ctx.isDraw && !fenDrawReason) {
+        fenDrawReason = 'draw';
+      }
+    } catch {
+      if (ctx.isDraw && !fenDrawReason) {
+        fenDrawReason = 'draw';
+      }
+    }
+  }
+
+  if (fenCheckmate) {
+    return {
+      type: 'checkmate',
+      params: {
+        playedMove: ctx.san,
+        side,
+        opponentSide,
+      },
+      focusSquares: [ctx.from, ctx.to],
+    };
+  }
+
+  if (fenStalemate || fenDrawReason === 'stalemate') {
+    return {
+      type: 'stalemate',
+      params: {
+        playedMove: ctx.san,
+        bestMove: bestSan && bestSan !== ctx.san ? bestSan : undefined,
+        side,
+        opponentSide,
+      },
+      focusSquares: [ctx.from, ctx.to],
+    };
+  }
+
+  if (fenDrawReason === 'threefold_repetition' || fenDrawReason === 'insufficient_material' || fenDrawReason === 'fifty_move' || fenDrawReason === 'draw' || ctx.isDraw) {
+    const motifType =
+      fenDrawReason === 'threefold_repetition'
+        ? 'draw_repetition'
+        : fenDrawReason === 'insufficient_material'
+          ? 'draw_insufficient'
+          : fenDrawReason === 'fifty_move'
+            ? 'draw_fifty_move'
+            : 'draw';
+    return {
+      type: motifType,
+      params: {
+        playedMove: ctx.san,
+        bestMove: bestSan && bestSan !== ctx.san ? bestSan : undefined,
+        side,
+        opponentSide,
+      },
+      focusSquares: [ctx.from, ctx.to],
+    };
+  }
 
   // Book moves always return book motif
   if (ctx.grade === 'book') {

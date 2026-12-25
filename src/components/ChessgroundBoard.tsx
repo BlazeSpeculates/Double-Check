@@ -40,8 +40,12 @@ export interface ChessgroundBoardProps {
   allowDrawing?: boolean;
   /** Enables legal drag-and-drop & click-to-move */
   interactive?: boolean;
+  /** Enables native Chessground premoves while waiting for the opponent's turn */
+  enablePremoves?: boolean;
   /** Restricts movable pieces to one side (defaults to side to move in FEN when interactive) */
   movableColor?: 'white' | 'black' | 'both' | null;
+  /** Incremented by parent to programmatically cancel any queued premove */
+  premoveCancelKey?: number;
   /** Optional precomputed board metadata (avoids re-parsing FEN on every wheel/step tick) */
   precomputedState?: {
     turnColor: Color;
@@ -49,6 +53,8 @@ export interface ChessgroundBoardProps {
     dests?: Dests;
   } | null;
   onUserMove?: (from: string, to: string, promotion?: string) => void;
+  onPremoveSet?: (from: string, to: string) => void;
+  onPremoveUnset?: () => void;
 }
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
@@ -102,14 +108,20 @@ export const ChessgroundBoard: React.FC<ChessgroundBoardProps> = React.memo(({
   hintOriginSquare = null,
   allowDrawing = true,
   interactive = false,
+  enablePremoves = false,
   movableColor = null,
+  premoveCancelKey = 0,
   precomputedState = null,
   onUserMove,
+  onPremoveSet,
+  onPremoveUnset,
 }) => {
   const outerRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const apiRef = useRef<Api | null>(null);
   const onUserMoveRef = useRef(onUserMove);
+  const onPremoveSetRef = useRef(onPremoveSet);
+  const onPremoveUnsetRef = useRef(onPremoveUnset);
   const fenRef = useRef(fen);
   const [snappedSize, setSnappedSize] = useState<number>(0);
   const hasSize = snappedSize > 0;
@@ -122,6 +134,14 @@ export const ChessgroundBoard: React.FC<ChessgroundBoardProps> = React.memo(({
   useEffect(() => {
     onUserMoveRef.current = onUserMove;
   }, [onUserMove]);
+
+  useEffect(() => {
+    onPremoveSetRef.current = onPremoveSet;
+  }, [onPremoveSet]);
+
+  useEffect(() => {
+    onPremoveUnsetRef.current = onPremoveUnset;
+  }, [onPremoveUnset]);
 
   useEffect(() => {
     fenRef.current = fen;
@@ -157,10 +177,11 @@ export const ChessgroundBoard: React.FC<ChessgroundBoardProps> = React.memo(({
       const inCheck = precomputedState
         ? precomputedState.inCheck
         : (parsedChess ?? new Chess()).inCheck();
+      const canInteract = interactive || enablePremoves;
       const dests = interactive
         ? precomputedState?.dests ?? computeLegalDests(parsedChess ?? new Chess())
         : new Map();
-      const effectiveMovableColor = interactive
+      const effectiveMovableColor = canInteract
         ? movableColor ?? turnColor
         : undefined;
 
@@ -194,12 +215,25 @@ export const ChessgroundBoard: React.FC<ChessgroundBoardProps> = React.memo(({
           showDests: interactive,
           rookCastle: true,
         },
+        premovable: {
+          enabled: enablePremoves,
+          showDests: enablePremoves,
+          castle: true,
+          events: {
+            set: (orig: Key, dest: Key) => {
+              onPremoveSetRef.current?.(orig, dest);
+            },
+            unset: () => {
+              onPremoveUnsetRef.current?.();
+            },
+          },
+        },
         draggable: {
-          enabled: interactive,
+          enabled: canInteract,
           showGhost: true,
         },
         selectable: {
-          enabled: interactive,
+          enabled: canInteract,
         },
         drawable: {
           enabled: allowDrawing,
@@ -220,6 +254,7 @@ export const ChessgroundBoard: React.FC<ChessgroundBoardProps> = React.memo(({
   }, [
     allowDrawing,
     autoShapes,
+    enablePremoves,
     fen,
     flipped,
     hintOriginSquare,
@@ -369,6 +404,15 @@ export const ChessgroundBoard: React.FC<ChessgroundBoardProps> = React.memo(({
     setPromotionPending(null);
   }, [fen]);
 
+  // Cancel queued premove when parent requests it or premoves are disabled
+  const lastCancelKeyRef = useRef(premoveCancelKey);
+  useEffect(() => {
+    if (!enablePremoves || premoveCancelKey !== lastCancelKeyRef.current) {
+      lastCancelKeyRef.current = premoveCancelKey;
+      apiRef.current?.cancelPremove();
+    }
+  }, [enablePremoves, premoveCancelKey]);
+
   const handleChoosePromotion = (piece: PieceSymbol) => {
     if (!promotionPending) return;
     const { from, to } = promotionPending;
@@ -436,8 +480,8 @@ export const ChessgroundBoard: React.FC<ChessgroundBoardProps> = React.memo(({
             aria-label="Choose promotion piece"
             data-testid="promotion-dialog"
           >
-            <div className="bg-[#23211d] border border-[#38342e] rounded-xl p-3 shadow-2xl space-y-2">
-              <div className="text-xs font-semibold text-[#f5f2eb] text-center">
+            <div className="bg-dc-surface border border-dc-border rounded-xl p-3 shadow-2xl space-y-2">
+              <div className="text-xs font-semibold text-dc-ink text-center">
                 Promote pawn
               </div>
               <div className="grid grid-cols-4 gap-2">
@@ -447,7 +491,7 @@ export const ChessgroundBoard: React.FC<ChessgroundBoardProps> = React.memo(({
                     type="button"
                     onClick={() => handleChoosePromotion(p)}
                     aria-label={`Promote to ${p}`}
-                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg bg-[#2f2b25] hover:bg-[#3a352f] border border-[#464139] hover:border-[#d4a24c] flex items-center justify-center transition-colors p-1.5"
+                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg bg-dc-surface-raised hover:bg-dc-surface-hover border border-dc-border-strong hover:border-[#d4a24c] flex items-center justify-center transition-colors p-1.5"
                   >
                     <img
                       src={getPieceAssetUrl(pieceSet, promotionPending.color, p)}
@@ -461,7 +505,7 @@ export const ChessgroundBoard: React.FC<ChessgroundBoardProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => setPromotionPending(null)}
-                className="w-full text-[11px] text-[#9e998f] hover:text-[#f5f2eb] pt-1 transition-colors"
+                className="w-full text-[11px] text-dc-ink-muted hover:text-dc-ink pt-1 transition-colors"
               >
                 Cancel
               </button>

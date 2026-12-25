@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import {
   ArrowRight,
+  Download,
   Flag,
   PlusCircle,
   Repeat2,
@@ -9,9 +10,26 @@ import {
   Undo2,
   Loader2,
   Swords,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type { Side } from '../types';
 import type { BoardThemeId, PieceSetId } from '../data/appearance';
+import {
+  clearActivePlayGame,
+  createGameId,
+  formatSavedGameFilename,
+  loadActivePlayGame,
+  saveActivePlayGame,
+  triggerPgnDownload,
+  type SavedGameRecord,
+} from '../data/gameStorage';
+import {
+  classifyMoveSound,
+  playMoveSound,
+  type PlayableSoundSetId,
+  type SoundSetId,
+} from '../utils/sounds';
 import { BOT_LEVELS, getBotLevelConfig, type BotLevelConfig } from '../engine/botLevels';
 import { StockfishAnalyzer } from '../engine/stockfishWorker';
 import { getDeepestOpeningFromFens } from '../data/openingBook';
@@ -27,7 +45,11 @@ interface PlayScreenProps {
   pieceSet: PieceSetId;
   boardTheme: BoardThemeId;
   showCoords: boolean;
+  soundSet: SoundSetId;
+  soundVolume: number;
+  onChangeSoundSet: (setId: SoundSetId) => void;
   onReviewGame: (pgn: string, playerSide: Side) => void;
+  onGameSaved?: (record: SavedGameRecord) => void;
 }
 
 interface PlayMoveEntry {
@@ -101,30 +123,168 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
   pieceSet,
   boardTheme,
   showCoords,
+  soundSet,
+  soundVolume,
+  onChangeSoundSet,
   onReviewGame,
+  onGameSaved,
 }) => {
+  // Restore any autosaved game once on mount
+  const restoredGame = useMemo(() => {
+    const saved = loadActivePlayGame();
+    if (!saved) return null;
+    const chess = new Chess();
+    const replayedMoves: PlayMoveEntry[] = [];
+    for (const sm of saved.moves) {
+      let mv;
+      try {
+        mv = chess.move({
+          from: sm.from as Square,
+          to: sm.to as Square,
+          promotion: sm.promotion as PieceSymbol | undefined,
+        });
+      } catch {
+        clearActivePlayGame();
+        return null;
+      }
+      if (!mv) {
+        clearActivePlayGame();
+        return null;
+      }
+      const nextFen = chess.fen();
+      replayedMoves.push({
+        ply: replayedMoves.length + 1,
+        moveNumber: Math.floor(replayedMoves.length / 2) + 1,
+        side: mv.color as Side,
+        san: normalizeCastlingNotation(mv.san),
+        fenAfter: nextFen,
+        from: mv.from,
+        to: mv.to,
+        boardState: {
+          fen: nextFen,
+          lastMove: { from: mv.from, to: mv.to },
+          turnColor: chess.turn() === 'w' ? 'white' : 'black',
+          inCheck: chess.inCheck(),
+        },
+      });
+    }
+    return { saved, chess, replayedMoves };
+  }, []);
+
   // Setup state
-  const [phase, setPhase] = useState<'setup' | 'playing'>('setup');
-  const [selectedSide, setSelectedSide] = useState<SideChoice>('w');
-  const [selectedLevel, setSelectedLevel] = useState<number>(3);
+  const [phase, setPhase] = useState<'setup' | 'playing'>(restoredGame ? 'playing' : 'setup');
+  const [selectedSide, setSelectedSide] = useState<SideChoice>(
+    restoredGame ? restoredGame.saved.playerSide : 'w'
+  );
+  const [selectedLevel, setSelectedLevel] = useState<number>(
+    restoredGame ? restoredGame.saved.level : 3
+  );
 
   // Active game state
-  const [playerSide, setPlayerSide] = useState<Side>('w');
-  const [activeLevel, setActiveLevel] = useState<number>(3);
-  const [flipped, setFlipped] = useState<boolean>(false);
-  const [fen, setFen] = useState<string>(INITIAL_BOARD_STATE.fen);
-  const [moves, setMoves] = useState<PlayMoveEntry[]>([]);
+  const [gameId, setGameId] = useState<string>(
+    restoredGame ? restoredGame.saved.id : () => createGameId('play')
+  );
+  const [playerSide, setPlayerSide] = useState<Side>(
+    restoredGame ? restoredGame.saved.playerSide : 'w'
+  );
+  const [activeLevel, setActiveLevel] = useState<number>(
+    restoredGame ? restoredGame.saved.level : 3
+  );
+  const [flipped, setFlipped] = useState<boolean>(
+    restoredGame ? restoredGame.saved.flipped : false
+  );
+  const [fen, setFen] = useState<string>(
+    restoredGame ? restoredGame.chess.fen() : INITIAL_BOARD_STATE.fen
+  );
+  const [moves, setMoves] = useState<PlayMoveEntry[]>(
+    restoredGame ? restoredGame.replayedMoves : []
+  );
   const [viewPly, setViewPly] = useState<number | null>(null);
   const [thinking, setThinking] = useState<boolean>(false);
   const [botError, setBotError] = useState<string | null>(null);
-  const [endState, setEndState] = useState<GameEndState>(null);
+  const [endState, setEndState] = useState<GameEndState>(
+    restoredGame ? restoredGame.saved.endState : null
+  );
+  const [premoveCancelKey, setPremoveCancelKey] = useState<number>(0);
 
-  const chessRef = useRef<Chess>(new Chess());
+  const chessRef = useRef<Chess>(restoredGame ? restoredGame.chess : new Chess());
+  const savedToHistoryRef = useRef<boolean>(
+    restoredGame ? restoredGame.saved.savedToHistory : false
+  );
+  const resumedBotRef = useRef<boolean>(false);
+  const soundSetRef = useRef<SoundSetId>(soundSet);
+  const soundVolumeRef = useRef<number>(soundVolume);
+  const lastActiveSoundSetRef = useRef<PlayableSoundSetId>(
+    soundSet === 'silent' ? 'sfx' : soundSet
+  );
+  const premoveRef = useRef<{ from: string; to: string } | null>(null);
+  const premoveTimerRef = useRef<number | null>(null);
+  const executePlayerMoveRef = useRef<((from: string, to: string, promotion?: string) => void) | null>(
+    null
+  );
   const engineRef = useRef<StockfishAnalyzer | null>(null);
   const moveListEndRef = useRef<HTMLDivElement | null>(null);
   const gameSessionRef = useRef<number>(0);
   const playBoardWheelRef = useRef<HTMLDivElement | null>(null);
   const wheelStateRef = useRef(createWheelStepState());
+
+  const soundEnabled = soundSet !== 'silent' && soundVolume > 0;
+
+  useEffect(() => {
+    soundSetRef.current = soundSet;
+    if (soundSet !== 'silent') {
+      lastActiveSoundSetRef.current = soundSet;
+    }
+  }, [soundSet]);
+
+  useEffect(() => {
+    soundVolumeRef.current = soundVolume;
+  }, [soundVolume]);
+
+  const cancelQueuedPremove = useCallback(() => {
+    premoveRef.current = null;
+    if (premoveTimerRef.current !== null) {
+      window.clearTimeout(premoveTimerRef.current);
+      premoveTimerRef.current = null;
+    }
+    setPremoveCancelKey((k) => k + 1);
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    if (soundSetRef.current === 'silent') {
+      onChangeSoundSet(lastActiveSoundSetRef.current);
+    } else {
+      onChangeSoundSet('silent');
+    }
+  }, [onChangeSoundSet]);
+
+  const emitMoveSound = useCallback(
+    (
+      mv: { flags: string; captured?: string; promotion?: string },
+      c: Chess,
+      end: GameEndState,
+      moverPlayerSide: Side
+    ) => {
+      const outcome = end
+        ? end.winner === null
+          ? 'draw'
+          : end.winner === moverPlayerSide
+            ? 'victory'
+            : 'defeat'
+        : undefined;
+      const kind = classifyMoveSound({
+        isCheck: c.inCheck(),
+        isCheckmate: c.isCheckmate(),
+        isCastle: mv.flags.includes('k') || mv.flags.includes('q'),
+        isCapture: Boolean(mv.captured),
+        isPromotion: Boolean(mv.promotion),
+        isGameOver: Boolean(end),
+        outcome,
+      });
+      playMoveSound(kind, soundSetRef.current, soundVolumeRef.current);
+    },
+    []
+  );
 
   const levelConfig = useMemo(() => getBotLevelConfig(activeLevel), [activeLevel]);
   const setupLevelConfig = useMemo(() => getBotLevelConfig(selectedLevel), [selectedLevel]);
@@ -141,6 +301,10 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
 
   useEffect(() => {
     return () => {
+      if (premoveTimerRef.current !== null) {
+        window.clearTimeout(premoveTimerRef.current);
+        premoveTimerRef.current = null;
+      }
       stopEngine();
     };
   }, [stopEngine]);
@@ -175,6 +339,9 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
     if (c.isInsufficientMaterial()) {
       return { result: '1/2-1/2', reason: 'Draw by insufficient material', winner: null };
     }
+    if (c.isDrawByFiftyMoves()) {
+      return { result: '1/2-1/2', reason: 'Draw by 50-move rule', winner: null };
+    }
     if (c.isDraw()) {
       return { result: '1/2-1/2', reason: 'Draw', winner: null };
     }
@@ -182,7 +349,12 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
   }, []);
 
   const triggerBotTurn = useCallback(
-    async (sessionId: number, currentFen: string, targetLevelCfg: BotLevelConfig) => {
+    async (
+      sessionId: number,
+      currentFen: string,
+      targetLevelCfg: BotLevelConfig,
+      moverPlayerSide: Side
+    ) => {
       if (sessionId !== gameSessionRef.current) return;
       setThinking(true);
       setBotError(null);
@@ -237,7 +409,33 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
         setThinking(false);
 
         const end = checkGameEnd(c);
-        if (end) setEndState(end);
+        emitMoveSound(mv, c, end, moverPlayerSide);
+        if (end) {
+          cancelQueuedPremove();
+          setEndState(end);
+          return;
+        }
+
+        // Execute queued premove cleanly after the bot reply if it is still legal
+        const queued = premoveRef.current;
+        if (queued) {
+          cancelQueuedPremove();
+          let promo: string | undefined;
+          const piece = c.get(queued.from as Square);
+          if (
+            piece &&
+            piece.type === 'p' &&
+            ((piece.color === 'w' && queued.to[1] === '8') ||
+              (piece.color === 'b' && queued.to[1] === '1'))
+          ) {
+            promo = 'q';
+          }
+          premoveTimerRef.current = window.setTimeout(() => {
+            premoveTimerRef.current = null;
+            if (sessionId !== gameSessionRef.current) return;
+            executePlayerMoveRef.current?.(queued.from, queued.to, promo);
+          }, 70);
+        }
       } catch (err) {
         if (sessionId !== gameSessionRef.current) return;
         const msg = err instanceof Error ? err.message : 'Engine error';
@@ -246,17 +444,89 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
         setBotError(msg);
       }
     },
-    [checkGameEnd]
+    [cancelQueuedPremove, checkGameEnd, emitMoveSound]
   );
+
+  // Resume bot turn if a restored active game was waiting on Stockfish
+  useEffect(() => {
+    if (!restoredGame || resumedBotRef.current) return;
+    resumedBotRef.current = true;
+    if (!restoredGame.saved.endState && restoredGame.chess.turn() !== restoredGame.saved.playerSide) {
+      void triggerBotTurn(
+        gameSessionRef.current,
+        restoredGame.chess.fen(),
+        getBotLevelConfig(restoredGame.saved.level),
+        restoredGame.saved.playerSide
+      );
+    }
+  }, [restoredGame, triggerBotTurn]);
+
+  // Autosave active game whenever moves, orientation, or end state changes
+  useEffect(() => {
+    if (phase !== 'playing') return;
+    const history = chessRef.current.history({ verbose: true });
+    const storedMoves = history.map((m) =>
+      m.promotion
+        ? { from: m.from, to: m.to, promotion: m.promotion }
+        : { from: m.from, to: m.to }
+    );
+    const shouldSaveToHistory = Boolean(endState && !savedToHistoryRef.current && moves.length > 0);
+    if (shouldSaveToHistory && endState) {
+      savedToHistoryRef.current = true;
+      const whiteName = playerSide === 'w' ? 'You' : `Stockfish Level ${levelConfig.level}`;
+      const blackName = playerSide === 'b' ? 'You' : `Stockfish Level ${levelConfig.level}`;
+      const pgn = buildPgnFromMoves(moves, playerSide, levelConfig, endState.result);
+      onGameSaved?.({
+        id: gameId,
+        createdAt: Date.now(),
+        whiteName,
+        blackName,
+        playerSide,
+        result: endState.result,
+        reason: endState.reason,
+        moveCount: moves.length,
+        openingEco: liveOpening?.eco ?? null,
+        openingName: liveOpening?.name ?? null,
+        pgn,
+        source: 'play',
+        botLevel: levelConfig.level,
+      });
+    }
+
+    saveActivePlayGame({
+      id: gameId,
+      playerSide,
+      level: activeLevel,
+      flipped,
+      moves: storedMoves,
+      endState,
+      savedToHistory: savedToHistoryRef.current,
+      updatedAt: Date.now(),
+    });
+  }, [
+    activeLevel,
+    endState,
+    flipped,
+    gameId,
+    levelConfig,
+    liveOpening,
+    moves,
+    onGameSaved,
+    phase,
+    playerSide,
+  ]);
 
   const startNewMatch = useCallback(() => {
     stopEngine();
+    cancelQueuedPremove();
     const resolvedSide = resolveSideChoice(selectedSide);
     const fresh = new Chess();
     chessRef.current = fresh;
+    savedToHistoryRef.current = false;
     const cfg = getBotLevelConfig(selectedLevel);
     const sessionId = gameSessionRef.current;
 
+    setGameId(createGameId('play'));
     setPlayerSide(resolvedSide);
     setActiveLevel(selectedLevel);
     setFlipped(resolvedSide === 'b');
@@ -268,9 +538,9 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
     setPhase('playing');
 
     if (resolvedSide === 'b') {
-      void triggerBotTurn(sessionId, fresh.fen(), cfg);
+      void triggerBotTurn(sessionId, fresh.fen(), cfg, resolvedSide);
     }
-  }, [selectedLevel, selectedSide, stopEngine, triggerBotTurn]);
+  }, [cancelQueuedPremove, selectedLevel, selectedSide, stopEngine, triggerBotTurn]);
 
   const handleUserMove = useCallback(
     (from: string, to: string, promotion?: string) => {
@@ -314,20 +584,27 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
       setViewPly(null);
 
       const end = checkGameEnd(c);
+      emitMoveSound(mv, c, end, playerSide);
       if (end) {
+        cancelQueuedPremove();
         setEndState(end);
         return;
       }
 
-      void triggerBotTurn(gameSessionRef.current, nextFen, levelConfig);
+      void triggerBotTurn(gameSessionRef.current, nextFen, levelConfig, playerSide);
     },
-    [checkGameEnd, endState, levelConfig, playerSide, thinking, triggerBotTurn]
+    [cancelQueuedPremove, checkGameEnd, emitMoveSound, endState, levelConfig, playerSide, thinking, triggerBotTurn]
   );
+
+  useEffect(() => {
+    executePlayerMoveRef.current = handleUserMove;
+  }, [handleUserMove]);
 
   const handleTakeback = useCallback(() => {
     if (moves.length === 0 || endState) return;
     // Cancel any active bot thinking immediately
     stopEngine();
+    cancelQueuedPremove();
     const c = chessRef.current;
     let undoCount = 0;
 
@@ -350,23 +627,37 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
       setFen(c.fen());
       setViewPly(null);
     }
-  }, [endState, moves.length, playerSide, stopEngine]);
+  }, [cancelQueuedPremove, endState, moves.length, playerSide, stopEngine]);
 
   const handleResign = useCallback(() => {
     if (endState) return;
     stopEngine();
+    cancelQueuedPremove();
     const winner: Side = playerSide === 'w' ? 'b' : 'w';
+    playMoveSound('defeat', soundSetRef.current, soundVolumeRef.current);
     setEndState({
       result: winner === 'w' ? '1-0' : '0-1',
       reason: 'You resigned',
       winner,
     });
-  }, [endState, playerSide, stopEngine]);
+  }, [cancelQueuedPremove, endState, playerSide, stopEngine]);
 
   const handleReturnToSetup = useCallback(() => {
     stopEngine();
+    cancelQueuedPremove();
+    clearActivePlayGame();
+    savedToHistoryRef.current = false;
     setPhase('setup');
-  }, [stopEngine]);
+  }, [cancelQueuedPremove, stopEngine]);
+
+  const handleExportPgn = useCallback(() => {
+    if (moves.length === 0) return;
+    const res = endState?.result ?? '*';
+    const whiteName = playerSide === 'w' ? 'You' : `Stockfish Level ${levelConfig.level}`;
+    const blackName = playerSide === 'b' ? 'You' : `Stockfish Level ${levelConfig.level}`;
+    const pgn = buildPgnFromMoves(moves, playerSide, levelConfig, res);
+    triggerPgnDownload(pgn, formatSavedGameFilename(whiteName, blackName));
+  }, [endState, levelConfig, moves, playerSide]);
 
   const handleReviewClick = useCallback(() => {
     stopEngine();
@@ -456,22 +747,22 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
   if (phase === 'setup') {
     return (
       <main className="w-full max-w-[720px] mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        <div className="bg-[#23211d] border border-[#312e29] rounded-xl p-6 sm:p-8 shadow-2xl space-y-6">
+        <div className="bg-dc-surface border border-dc-border rounded-xl p-6 sm:p-8 shadow-2xl space-y-6">
           <div className="space-y-1.5 text-center">
-            <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#d4a24c]/15 text-[#d4a24c] mb-1">
+            <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#d4a24c]/15 text-dc-accent-text mb-1">
               <Swords className="w-5 h-5" />
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#f5f2eb] tracking-tight">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-dc-ink tracking-tight">
               Play vs. Computer
             </h1>
-            <p className="text-sm text-[#a8a399]">
+            <p className="text-sm text-dc-ink-muted">
               No mid-game hints or eval bars. Finish your match and jump straight into Post-Game Review.
             </p>
           </div>
 
           {/* Side Selector */}
           <div className="space-y-2">
-            <div className="text-xs font-semibold uppercase tracking-wider text-[#9e998f] text-center">
+            <div className="text-xs font-semibold uppercase tracking-wider text-dc-ink-muted text-center">
               Choose your side
             </div>
             <div
@@ -497,16 +788,16 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
                     data-testid={`play-side-${opt.id}`}
                     className={`inline-flex items-center justify-center gap-2 py-2.5 rounded-lg border text-sm font-semibold transition-colors ${
                       active
-                        ? 'bg-[#35322c] border-[#d4a24c] text-[#f5f2eb] ring-1 ring-[#d4a24c]/40'
-                        : 'bg-[#1a1815] border-[#2e2b26] text-[#a8a399] hover:text-[#f5f2eb]'
+                        ? 'bg-dc-surface-hover border-[#d4a24c] text-dc-ink ring-1 ring-[#d4a24c]/40'
+                        : 'bg-dc-surface-inset border-dc-border text-dc-ink-muted hover:text-dc-ink'
                     }`}
                   >
                     {opt.id === 'w' && (
                       <span className="w-3 h-3 rounded-sm bg-[#f5f2eb] border border-[#555]" />
                     )}
-                    {opt.id === 'random' && <Shuffle className="w-3.5 h-3.5 text-[#d4a24c]" />}
+                    {opt.id === 'random' && <Shuffle className="w-3.5 h-3.5 text-dc-accent-text" />}
                     {opt.id === 'b' && (
-                      <span className="w-3 h-3 rounded-sm bg-[#161512] border border-[#6e6a62]" />
+                      <span className="w-3 h-3 rounded-sm bg-[#1f1d1a] border border-[#6e6a62]" />
                     )}
                     <span>{opt.label}</span>
                   </button>
@@ -518,10 +809,10 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
           {/* 8-Level Difficulty Ladder */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold uppercase tracking-wider text-[#9e998f]">
+              <span className="font-semibold uppercase tracking-wider text-dc-ink-muted">
                 Strength Level
               </span>
-              <span className="font-mono text-[#d4a24c] font-semibold">
+              <span className="font-mono text-dc-accent-text font-semibold">
                 Level {setupLevelConfig.level} · {setupLevelConfig.label}
               </span>
             </div>
@@ -539,7 +830,7 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
                     className={`py-2.5 rounded-lg border font-mono text-sm font-bold transition-colors ${
                       active
                         ? 'bg-[#d4a24c] border-[#d4a24c] text-[#161512]'
-                        : 'bg-[#1a1815] border-[#2e2b26] text-[#b9b4aa] hover:border-[#49443c] hover:text-[#f5f2eb]'
+                        : 'bg-dc-surface-inset border-dc-border text-dc-ink-muted hover:border-dc-border-strong hover:text-dc-ink'
                     }`}
                   >
                     {lvl.level}
@@ -547,7 +838,7 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
                 );
               })}
             </div>
-            <p className="text-xs text-[#9e998f] text-center" data-testid="bot-level-desc">
+            <p className="text-xs text-dc-ink-muted text-center" data-testid="bot-level-desc">
               {setupLevelConfig.shortDesc}
             </p>
           </div>
@@ -597,24 +888,32 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
               showCoordinates={showCoords}
               lastMove={displayLastMove}
               interactive={isPlayerTurn}
+              enablePremoves={!isViewingHistory && !endState}
               movableColor={playerSide === 'w' ? 'white' : 'black'}
+              premoveCancelKey={premoveCancelKey}
               precomputedState={isViewingHistory ? activeBoardState : null}
               onUserMove={handleUserMove}
+              onPremoveSet={(from, to) => {
+                premoveRef.current = { from, to };
+              }}
+              onPremoveUnset={() => {
+                premoveRef.current = null;
+              }}
             />
           </div>
 
           {isViewingHistory && (
             <div
-              className="w-full max-w-[640px] lg:w-[var(--board-size)] lg:max-w-none flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#23211d] border border-[#38342e] text-xs"
+              className="w-full max-w-[640px] lg:w-[var(--board-size)] lg:max-w-none flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-dc-surface border border-dc-border-strong text-xs"
               data-testid="play-history-banner"
             >
-              <span className="text-[#b9b4aa] font-mono">
+              <span className="text-dc-ink-muted font-mono">
                 Viewing ply {effectivePly} of {moves.length}
               </span>
               <button
                 type="button"
                 onClick={() => setViewPly(null)}
-                className="text-[#d4a24c] hover:text-[#f8d083] font-semibold transition-colors"
+                className="text-dc-accent-text hover:text-dc-accent-text font-semibold transition-colors"
               >
                 Back to live →
               </button>
@@ -624,18 +923,18 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
           {/* End-of-Game Banner with prominent 1-click Review button */}
           {endState && (
             <div
-              className="w-full max-w-[640px] lg:w-[var(--board-size)] lg:max-w-none bg-[#23211d] border border-[#d4a24c]/55 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+              className="w-full max-w-[640px] lg:w-[var(--board-size)] lg:max-w-none bg-dc-surface border border-[#d4a24c]/55 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
               data-testid="game-over-banner"
             >
               <div>
-                <div className="font-mono text-sm font-bold text-[#d4a24c]">
+                <div className="font-mono text-sm font-bold text-dc-accent-text">
                   {endState.result} · {endState.reason}
                 </div>
-                <div className="text-xs text-[#b9b4aa]">
+                <div className="text-xs text-dc-ink-muted">
                   Ready to see every move graded with plain-English coaching?
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {moves.length >= 1 && (
                   <button
                     type="button"
@@ -647,10 +946,21 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 )}
+                {moves.length >= 1 && (
+                  <button
+                    type="button"
+                    onClick={handleExportPgn}
+                    data-testid="play-export-pgn-btn"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-dc-surface-raised hover:bg-dc-surface-hover text-dc-ink text-xs font-semibold transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export PGN</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleReturnToSetup}
-                  className="px-3 py-2 rounded-lg bg-[#2e2b26] hover:bg-[#3a3630] text-[#edeae3] text-xs font-semibold transition-colors whitespace-nowrap"
+                  className="px-3 py-2 rounded-lg bg-dc-surface-raised hover:bg-dc-surface-hover text-dc-ink text-xs font-semibold transition-colors whitespace-nowrap"
                 >
                   New Game
                 </button>
@@ -661,49 +971,49 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
 
         {/* ZONE 2 — RIGHT PANEL: Match Card + Status + Opening + Move List + Action Bar */}
         <aside
-          className="flex flex-col bg-[#23211d] border border-[#312e29] rounded-lg overflow-hidden h-[420px] lg:h-[var(--board-size)]"
+          className="flex flex-col bg-dc-surface border border-dc-border rounded-lg overflow-hidden h-[420px] lg:h-[var(--board-size)]"
           data-testid="play-right-panel"
         >
           {/* Match Summary, Turn Status, Opening Name & Errors */}
-          <div className="p-3 border-b border-[#312e29] space-y-2 shrink-0">
+          <div className="p-3 border-b border-dc-border space-y-2 shrink-0">
             <div className="flex items-baseline justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#9e998f]">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-dc-ink-muted">
                   Active Match
                 </div>
-                <div className="text-sm font-semibold text-[#f5f2eb] truncate">
+                <div className="text-sm font-semibold text-dc-ink truncate">
                   You vs Stockfish Level {levelConfig.level}
                 </div>
-                <div className="text-xs text-[#a8a399]">
+                <div className="text-xs text-dc-ink-muted">
                   {levelConfig.label} · Playing {playerSide === 'w' ? 'White' : 'Black'}
                 </div>
               </div>
             </div>
 
-            <div className="pt-2 border-t border-[#312e29] flex items-center gap-2 text-xs font-medium">
+            <div className="pt-2 border-t border-dc-border flex items-center gap-2 text-xs font-medium">
               {endState ? (
-                <span className="text-[#d4a24c] font-semibold">{endState.reason}</span>
+                <span className="text-dc-accent-text font-semibold">{endState.reason}</span>
               ) : thinking ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#d4a24c]" />
-                  <span className="text-[#e8e5df]">Stockfish is thinking…</span>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-dc-accent-text" />
+                  <span className="text-dc-ink">Stockfish is thinking…</span>
                 </>
               ) : (
                 <>
                   <span className="w-2 h-2 rounded-full bg-[#81b64c]" />
-                  <span className="text-[#e8e5df]">Your turn</span>
+                  <span className="text-dc-ink">Your turn</span>
                 </>
               )}
             </div>
 
             {liveOpening && (
               <div
-                className="pt-2 border-t border-[#312e29] space-y-0.5"
+                className="pt-2 border-t border-dc-border space-y-0.5"
                 data-testid="play-opening-name"
               >
-                <div className="text-[10px] uppercase tracking-wider text-[#8d887f]">Opening</div>
-                <div className="text-xs text-[#dad7d0] leading-snug">
-                  <span className="font-mono font-semibold text-[#d4a24c] mr-1.5">
+                <div className="text-[10px] uppercase tracking-wider text-dc-ink-subtle">Opening</div>
+                <div className="text-xs text-dc-ink-body leading-snug">
+                  <span className="font-mono font-semibold text-dc-accent-text mr-1.5">
                     {liveOpening.eco}{' '}
                   </span>
                   <span>{liveOpening.name}</span>
@@ -712,20 +1022,47 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
             )}
 
             {botError && (
-              <div className="rounded bg-[#ca3431]/15 border border-[#ca3431]/40 p-2 text-xs text-[#fca5a5]">
+              <div className="rounded bg-[#ca3431]/15 border border-[#ca3431]/40 p-2 text-xs text-[#b42318] dark:text-[#fca5a5]">
                 {botError}
               </div>
             )}
           </div>
 
-          <div className="px-3 py-2 border-b border-[#312e29] bg-[#1e1c18] flex items-center justify-between text-xs shrink-0">
-            <span className="font-semibold text-[#dad7d0]">Moves</span>
-            <span className="font-mono tabular-nums text-[#8d887f]">{moves.length} plies</span>
+          <div className="px-3 py-2 border-b border-dc-border bg-dc-surface-alt flex items-center justify-between gap-2 text-xs shrink-0">
+            <span className="font-semibold text-dc-ink-body">Moves</span>
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono tabular-nums text-dc-ink-subtle mr-0.5">{moves.length} plies</span>
+              <button
+                type="button"
+                onClick={handleToggleSound}
+                aria-pressed={soundEnabled}
+                aria-label={soundEnabled ? 'Mute move sounds' : 'Unmute move sounds'}
+                title={soundEnabled ? 'Mute move sounds' : 'Unmute move sounds'}
+                data-testid="play-sound-toggle"
+                className="inline-flex items-center justify-center p-1 rounded bg-dc-surface-raised hover:bg-dc-surface-hover text-dc-ink-body transition-colors"
+              >
+                {soundEnabled ? (
+                  <Volume2 className="w-3 h-3" />
+                ) : (
+                  <VolumeX className="w-3 h-3 text-dc-ink-subtle" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleExportPgn}
+                disabled={moves.length === 0}
+                title="Export game as PGN"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-dc-surface-raised hover:bg-dc-surface-hover disabled:opacity-35 text-dc-ink-body text-[10px] font-medium transition-colors"
+              >
+                <Download className="w-3 h-3" />
+                <span>PGN</span>
+              </button>
+            </div>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto dc-scroll divide-y divide-[#2b2925]">
+          <div className="flex-1 min-h-0 overflow-y-auto dc-scroll divide-y divide-dc-border-subtle">
             {moveRows.length === 0 ? (
-              <div className="p-4 text-xs text-[#7e7a72] text-center">
+              <div className="p-4 text-xs text-dc-ink-subtle text-center">
                 {playerSide === 'w' ? 'Make your first move on the board.' : 'Waiting for Stockfish…'}
               </div>
             ) : (
@@ -734,7 +1071,7 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
                   key={row.moveNumber}
                   className="grid grid-cols-[36px_1fr_1fr] items-center text-sm"
                 >
-                  <span className="font-mono tabular-nums text-[12px] text-[#7e7a72] bg-[#1e1c18] py-1.5 text-right pr-2 select-none">
+                  <span className="font-mono tabular-nums text-[12px] text-dc-ink-subtle bg-dc-surface-alt py-1.5 text-right pr-2 select-none">
                     {row.moveNumber}
                   </span>
                   {row.white ? (
@@ -745,14 +1082,14 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
                       }
                       className={`font-mono text-[13px] px-2.5 py-1.5 text-left transition-colors ${
                         row.white.ply === effectivePly
-                          ? 'bg-[#364e63]/65 text-white font-semibold'
-                          : 'text-[#dad7d0] hover:bg-[#312e29]'
+                          ? 'bg-[#2b4865] text-[#ffffff] font-semibold'
+                          : 'text-dc-ink-body hover:bg-dc-surface-hover'
                       }`}
                     >
                       {row.white.san}
                     </button>
                   ) : (
-                    <span className="font-mono text-[13px] px-2.5 py-1.5 text-[#5b5750]">…</span>
+                    <span className="font-mono text-[13px] px-2.5 py-1.5 text-dc-ink-subtle">…</span>
                   )}
                   {row.black ? (
                     <button
@@ -762,8 +1099,8 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
                       }
                       className={`font-mono text-[13px] px-2.5 py-1.5 text-left transition-colors ${
                         row.black.ply === effectivePly
-                          ? 'bg-[#364e63]/65 text-white font-semibold'
-                          : 'text-[#dad7d0] hover:bg-[#312e29]'
+                          ? 'bg-[#2b4865] text-[#ffffff] font-semibold'
+                          : 'text-dc-ink-body hover:bg-dc-surface-hover'
                       }`}
                     >
                       {row.black.san}
@@ -778,13 +1115,17 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
           </div>
 
           {/* Docked Action Bar: Takeback, Flip, Resign, New Game */}
-          <div className="bg-[#1e1c18] border-t border-[#312e29] p-2 grid grid-cols-4 gap-1.5 shrink-0">
+          <div className="bg-dc-surface-alt border-t border-dc-border p-2 grid grid-cols-4 gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handleTakeback}
-              disabled={moves.length === 0 || Boolean(endState)}
+              disabled={
+                moves.length === 0 ||
+                Boolean(endState) ||
+                (playerSide === 'b' && moves.length <= 1)
+              }
               title="Takeback last move"
-              className="flex flex-col items-center justify-center gap-0.5 py-2 rounded hover:bg-[#312e29] disabled:opacity-35 text-[#dedbd4] text-[10px] font-medium transition-colors"
+              className="flex flex-col items-center justify-center gap-0.5 py-2 rounded hover:bg-dc-surface-hover disabled:opacity-35 text-dc-ink-body text-[10px] font-medium transition-colors"
             >
               <Undo2 className="w-4 h-4" />
               <span>Takeback</span>
@@ -793,7 +1134,7 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
               type="button"
               onClick={() => setFlipped((f) => !f)}
               title="Flip board (F)"
-              className="flex flex-col items-center justify-center gap-0.5 py-2 rounded hover:bg-[#312e29] text-[#dedbd4] text-[10px] font-medium transition-colors"
+              className="flex flex-col items-center justify-center gap-0.5 py-2 rounded hover:bg-dc-surface-hover text-dc-ink-body text-[10px] font-medium transition-colors"
             >
               <Repeat2 className="w-4 h-4" />
               <span>Flip</span>
@@ -803,7 +1144,7 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
               onClick={handleResign}
               disabled={Boolean(endState)}
               title="Resign game"
-              className="flex flex-col items-center justify-center gap-0.5 py-2 rounded hover:bg-[#ca3431]/20 disabled:opacity-35 text-[#e8a5a3] text-[10px] font-medium transition-colors"
+              className="flex flex-col items-center justify-center gap-0.5 py-2 rounded hover:bg-[#ca3431]/20 disabled:opacity-35 text-[#b42318] dark:text-[#e8a5a3] text-[10px] font-medium transition-colors"
             >
               <Flag className="w-4 h-4" />
               <span>Resign</span>
@@ -812,7 +1153,7 @@ export const PlayScreen: React.FC<PlayScreenProps> = ({
               type="button"
               onClick={handleReturnToSetup}
               title="Start a new game"
-              className="flex flex-col items-center justify-center gap-0.5 py-2 rounded hover:bg-[#312e29] text-[#dedbd4] text-[10px] font-medium transition-colors"
+              className="flex flex-col items-center justify-center gap-0.5 py-2 rounded hover:bg-dc-surface-hover text-dc-ink-body text-[10px] font-medium transition-colors"
             >
               <PlusCircle className="w-4 h-4" />
               <span>New</span>

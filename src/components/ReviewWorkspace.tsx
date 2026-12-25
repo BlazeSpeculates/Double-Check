@@ -8,9 +8,15 @@ import {
   Repeat2,
   FastForward,
   ArrowLeft,
+  Download,
 } from 'lucide-react';
 import type { GameReview, RescueState, VoiceMode } from '../types';
 import type { BoardThemeId, PieceSetId } from '../data/appearance';
+import {
+  buildPgnFromParsedGame,
+  formatSavedGameFilename,
+  triggerPgnDownload,
+} from '../data/gameStorage';
 import { GRADE_META, GRADE_ORDER } from '../analysis/grading';
 import { pieceName } from '../tactics/see';
 import { compareScores, scoreForSide } from '../analysis/winChance';
@@ -444,7 +450,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
 
   const playbackControls = (
     <div
-      className="flex items-center justify-between gap-1.5 bg-[#1e1c18] border-t border-[#312e29] px-2 py-2"
+      className="flex items-center justify-between gap-1.5 bg-dc-surface-alt border-t border-dc-border px-2 py-2"
       data-testid="playback-bar"
     >
       <div className="flex items-center gap-0.5">
@@ -454,7 +460,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           disabled={currentPly === 0}
           aria-label="First move"
           title="First move (↑)"
-          className="p-2 rounded hover:bg-[#312e29] disabled:opacity-30 text-[#dedbd4] transition-colors min-w-[34px] min-h-[34px] flex items-center justify-center"
+          className="p-2 rounded hover:bg-dc-surface-hover disabled:opacity-30 text-dc-ink-body transition-colors min-w-[34px] min-h-[34px] flex items-center justify-center"
         >
           <ChevronsLeft className="w-4 h-4" />
         </button>
@@ -464,7 +470,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           disabled={currentPly === 0}
           aria-label="Previous move"
           title="Previous move (←)"
-          className="p-2 rounded hover:bg-[#312e29] disabled:opacity-30 text-[#dedbd4] transition-colors min-w-[34px] min-h-[34px] flex items-center justify-center"
+          className="p-2 rounded hover:bg-dc-surface-hover disabled:opacity-30 text-dc-ink-body transition-colors min-w-[34px] min-h-[34px] flex items-center justify-center"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -474,7 +480,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           disabled={currentPly >= review.moves.length}
           aria-label="Next move"
           title="Next move (→)"
-          className="p-2 rounded hover:bg-[#312e29] disabled:opacity-30 text-[#dedbd4] transition-colors min-w-[34px] min-h-[34px] flex items-center justify-center"
+          className="p-2 rounded hover:bg-dc-surface-hover disabled:opacity-30 text-dc-ink-body transition-colors min-w-[34px] min-h-[34px] flex items-center justify-center"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
@@ -484,7 +490,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           disabled={currentPly >= review.moves.length}
           aria-label="Last move"
           title="Last move (↓)"
-          className="p-2 rounded hover:bg-[#312e29] disabled:opacity-30 text-[#dedbd4] transition-colors min-w-[34px] min-h-[34px] flex items-center justify-center"
+          className="p-2 rounded hover:bg-dc-surface-hover disabled:opacity-30 text-dc-ink-body transition-colors min-w-[34px] min-h-[34px] flex items-center justify-center"
         >
           <ChevronsRight className="w-4 h-4" />
         </button>
@@ -493,7 +499,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           onClick={() => setFlipped((f) => !f)}
           aria-label="Flip board"
           title="Flip board (F)"
-          className="p-2 rounded hover:bg-[#312e29] text-[#b9b4aa] hover:text-[#f5f2eb] transition-colors min-w-[34px] min-h-[34px] flex items-center justify-center ml-0.5"
+          className="p-2 rounded hover:bg-dc-surface-hover text-dc-ink-muted hover:text-dc-ink transition-colors min-w-[34px] min-h-[34px] flex items-center justify-center ml-0.5"
         >
           <Repeat2 className="w-4 h-4" />
         </button>
@@ -513,24 +519,40 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
     </div>
   );
 
+  const handleExportPgn = useCallback(() => {
+    const pgn = buildPgnFromParsedGame(review.game, gameResult || undefined);
+    triggerPgnDownload(pgn, formatSavedGameFilename(whiteName, blackName));
+  }, [blackName, gameResult, review.game, whiteName]);
+
   return (
     <main className="w-full max-w-[1380px] mx-auto px-2 sm:px-4 lg:px-6 py-3 sm:py-4">
       {/* Mobile-only compact header strip */}
-      <div className="flex lg:hidden items-center justify-between gap-2 text-xs text-[#a8a399] mb-2 px-1">
+      <div className="flex lg:hidden items-center justify-between gap-2 text-xs text-dc-ink-muted mb-2 px-1">
         <button
           type="button"
           onClick={onNewGame}
-          className="inline-flex items-center gap-1 text-[#dad7d0] font-medium whitespace-nowrap"
+          className="inline-flex items-center gap-1 text-dc-ink-body font-medium whitespace-nowrap"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>New</span>
         </button>
-        <span className="truncate font-medium text-[#e8e5df]">
+        <span className="truncate font-medium text-dc-ink">
           {whiteName} vs {blackName}
         </span>
-        <span className="font-mono tabular-nums whitespace-nowrap text-[#d4a24c]">
-          {review.whiteAccuracy}% / {review.blackAccuracy}%
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="font-mono tabular-nums whitespace-nowrap text-dc-accent-text">
+            {review.whiteAccuracy}% / {review.blackAccuracy}%
+          </span>
+          <button
+            type="button"
+            onClick={handleExportPgn}
+            aria-label="Export PGN"
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-dc-surface border border-dc-border text-dc-ink-body text-[10px] font-medium"
+          >
+            <Download className="w-3 h-3" />
+            <span>PGN</span>
+          </button>
+        </div>
       </div>
 
       {/* Classic Lichess 3-Zone Desktop Layout: Left Rail | Eval + Chessground Board | Right Move Column */}
@@ -538,32 +560,42 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         {/* ZONE 1 — LEFT RAIL (Desktop): Match Card, Accuracy, Badge Grid & Clickable Eval Graph */}
         <aside className="hidden lg:flex flex-col gap-3 min-w-0">
           {/* Match Card */}
-          <div className="bg-[#23211d] border border-[#312e29] rounded-lg p-3.5 space-y-3">
+          <div className="bg-dc-surface border border-dc-border rounded-lg p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={onNewGame}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#b9b4aa] hover:text-[#f5f2eb] transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-dc-ink-muted hover:text-dc-ink transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>New review</span>
               </button>
-              <span className="text-[10px] font-mono text-[#8d887f]">
-                {engineLabel} · D{review.analysisDepth}
-              </span>
+              <button
+                type="button"
+                onClick={handleExportPgn}
+                data-testid="review-export-pgn-btn"
+                title="Export game as PGN"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-dc-surface-raised hover:bg-dc-surface-hover text-dc-ink-body text-[10px] font-medium transition-colors"
+              >
+                <Download className="w-3 h-3" />
+                <span>PGN</span>
+              </button>
+            </div>
+            <div className="text-[10px] font-mono text-dc-ink-subtle">
+              {engineLabel} · D{review.analysisDepth}
             </div>
 
             <div className="space-y-1.5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="w-2.5 h-2.5 rounded-sm bg-[#f5f2eb] border border-[#555] shrink-0" />
-                  <span className="truncate font-medium text-[#f0ede6]">
+                  <span className="truncate font-medium text-dc-ink">
                     {whiteName}
                     {review.playerSide === 'w' && whiteName.toLowerCase() !== 'you' ? ' (You)' : ''}
                   </span>
                 </div>
                 <span
-                  className="font-mono tabular-nums font-bold text-[#f5f2eb]"
+                  className="font-mono tabular-nums font-bold text-dc-ink"
                   data-testid="white-accuracy"
                 >
                   {review.whiteAccuracy}%
@@ -571,14 +603,14 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               </div>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#1f1e1b] border border-[#6e6a62] shrink-0" />
-                  <span className="truncate font-medium text-[#f0ede6]">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#1f1d1a] border border-[#6e6a62] shrink-0" />
+                  <span className="truncate font-medium text-dc-ink">
                     {blackName}
                     {review.playerSide === 'b' && blackName.toLowerCase() !== 'you' ? ' (You)' : ''}
                   </span>
                 </div>
                 <span
-                  className="font-mono tabular-nums font-bold text-[#f5f2eb]"
+                  className="font-mono tabular-nums font-bold text-dc-ink"
                   data-testid="black-accuracy"
                 >
                   {review.blackAccuracy}%
@@ -587,16 +619,16 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             </div>
 
             {(review.openingName || gameResult) && (
-              <div className="pt-2 border-t border-[#312e29] space-y-1">
+              <div className="pt-2 border-t border-dc-border space-y-1">
                 {gameResult && (
-                  <div className="text-[11px] font-mono font-semibold text-[#d4a24c]">
+                  <div className="text-[11px] font-mono font-semibold text-dc-accent-text">
                     Result: {gameResult}
                   </div>
                 )}
                 {review.openingName && (
-                  <div className="text-[11px] leading-snug text-[#b9b4aa]">
+                  <div className="text-[11px] leading-snug text-dc-ink-muted">
                     {review.openingEco && (
-                      <span className="font-mono font-semibold text-[#e6e2da] mr-1.5">
+                      <span className="font-mono font-semibold text-dc-ink mr-1.5">
                         {review.openingEco}{' '}
                       </span>
                     )}
@@ -608,7 +640,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           </div>
 
           {/* Clickable Evaluation Tug-of-War Graph */}
-          <div className="bg-[#23211d] border border-[#312e29] rounded-lg p-3">
+          <div className="bg-dc-surface border border-dc-border rounded-lg p-3">
             <EvalGraph
               initialWhiteWinPct={review.initialWhiteWinPct}
               moves={review.moves}
@@ -618,8 +650,8 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           </div>
 
           {/* Compact Summary Badge Count Grid (click any non-zero grade to jump!) */}
-          <div className="bg-[#23211d] border border-[#312e29] rounded-lg p-3 space-y-1.5">
-            <div className="grid grid-cols-[1fr_28px_28px] items-center text-[10px] uppercase tracking-wider text-[#8d887f] pb-1 border-b border-[#312e29]">
+          <div className="bg-dc-surface border border-dc-border rounded-lg p-3 space-y-1.5">
+            <div className="grid grid-cols-[1fr_28px_28px] items-center text-[10px] uppercase tracking-wider text-dc-ink-subtle pb-1 border-b border-dc-border">
               <span className="flex items-center gap-2">
                 <span>Grade</span>
                 <GradeGuide placement="up" />
@@ -642,18 +674,18 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                     className={`w-full grid grid-cols-[1fr_28px_28px] items-center py-1 px-1 rounded text-xs transition-colors ${
                       total === 0
                         ? 'opacity-40 cursor-default'
-                        : 'hover:bg-[#312e29] cursor-pointer'
+                        : 'hover:bg-dc-surface-hover cursor-pointer'
                     }`}
                     title={total > 0 ? `Jump to ${meta.label}` : undefined}
                   >
                     <span className="flex items-center gap-1.5 min-w-0">
                       <GradeBadge grade={grade} size="xs" />
-                      <span className="truncate text-[#d7d3cb] text-[11px]">{meta.label}</span>
+                      <span className="truncate text-dc-ink-body text-[11px]">{meta.label}</span>
                     </span>
-                    <span className="text-center font-mono tabular-nums text-[11px] text-[#edeae3]">
+                    <span className="text-center font-mono tabular-nums text-[11px] text-dc-ink">
                       {wCount}
                     </span>
-                    <span className="text-center font-mono tabular-nums text-[11px] text-[#edeae3]">
+                    <span className="text-center font-mono tabular-nums text-[11px] text-dc-ink">
                       {bCount}
                     </span>
                   </button>
@@ -736,14 +768,14 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           </div>
 
           {/* Mobile Playback Bar */}
-          <div className="w-full max-w-[600px] lg:hidden rounded-lg overflow-hidden border border-[#312e29]">
+          <div className="w-full max-w-[600px] lg:hidden rounded-lg overflow-hidden border border-dc-border">
             {playbackControls}
           </div>
 
           {/* Mobile Tabbed Panel: Moves (default) | Summary & Graph */}
-          <div className="w-full max-w-[600px] lg:hidden bg-[#23211d] border border-[#312e29] rounded-lg overflow-hidden">
+          <div className="w-full max-w-[600px] lg:hidden bg-dc-surface border border-dc-border rounded-lg overflow-hidden">
             <div
-              className="grid grid-cols-2 border-b border-[#312e29] bg-[#1e1c18]"
+              className="grid grid-cols-2 border-b border-dc-border bg-dc-surface-alt"
               role="tablist"
               aria-label="Review panel tabs"
             >
@@ -754,8 +786,8 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 onClick={() => setMobileTab('moves')}
                 className={`py-2.5 text-xs font-semibold transition-colors ${
                   mobileTab === 'moves'
-                    ? 'text-[#f5f2eb] border-b-2 border-[#d4a24c] bg-[#262420]'
-                    : 'text-[#9e998f]'
+                    ? 'text-dc-ink border-b-2 border-[#d4a24c] bg-dc-surface-alt'
+                    : 'text-dc-ink-muted'
                 }`}
               >
                 Moves ({review.moves.length})
@@ -767,8 +799,8 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 onClick={() => setMobileTab('summary')}
                 className={`py-2.5 text-xs font-semibold transition-colors ${
                   mobileTab === 'summary'
-                    ? 'text-[#f5f2eb] border-b-2 border-[#d4a24c] bg-[#262420]'
-                    : 'text-[#9e998f]'
+                    ? 'text-dc-ink border-b-2 border-[#d4a24c] bg-dc-surface-alt'
+                    : 'text-dc-ink-muted'
                 }`}
               >
                 Summary &amp; Graph
@@ -794,9 +826,9 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         </section>
 
         {/* ZONE 3 — RIGHT RAIL (Desktop): Lichess Move Column with pinned Coach Card + Scrollable Moves + Playback Bar */}
-        <aside className="hidden lg:flex flex-col bg-[#23211d] border border-[#312e29] rounded-lg overflow-hidden h-[min(calc(100vh-112px),680px)] sticky top-[68px]">
+        <aside className="hidden lg:flex flex-col bg-dc-surface border border-dc-border rounded-lg overflow-hidden h-[min(calc(100vh-112px),680px)] sticky top-[68px]">
           {/* Pinned Compact Coach Card / 3-Try Rescue at top of Right Rail */}
-          <div className="shrink-0 border-b border-[#312e29] max-h-[290px] overflow-y-auto dc-scroll bg-[#23211d]">
+          <div className="shrink-0 border-b border-dc-border max-h-[290px] overflow-y-auto dc-scroll bg-dc-surface">
             <CoachCard
               move={currentMove}
               voice={voice}
@@ -830,7 +862,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
 
           {/* Subtle Keyboard Hints */}
           {showKeyHints && (
-            <div className="bg-[#191714] border-t border-[#2a2722] px-3 py-1.5 text-[10px] font-mono text-[#7d7970] flex items-center justify-between gap-2 select-none">
+            <div className="bg-dc-surface-inset border-t border-dc-border-subtle px-3 py-1.5 text-[10px] font-mono text-dc-ink-subtle flex items-center justify-between gap-2 select-none">
               <span>← → / scroll · ↑ ↓ ends</span>
               <span>F flip · Space key</span>
             </div>

@@ -19,8 +19,8 @@ import {
 export type StockfishSource = 'stockfish-19-lite' | 'stockfish-wasm' | 'stockfish-js';
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
-  depth: 12,
-  movetimeMs: 500,
+  depth: 14,
+  movetimeMs: 5000,
   multipv: 2,
 };
 

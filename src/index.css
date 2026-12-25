@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Fraunces", Georgia, serif;
@@ -6,10 +7,73 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+:root {
+  --dc-canvas: #edebe9;
+  --dc-canvas-alpha: rgba(237, 235, 233, 0.94);
+  --dc-surface: #ffffff;
+  --dc-surface-alt: #f5f3f0;
+  --dc-surface-inset: #e8e5e0;
+  --dc-surface-raised: #e6e2dc;
+  --dc-surface-hover: #dcd7ce;
+  --dc-border: #d5cfc6;
+  --dc-border-subtle: #e2ddd5;
+  --dc-border-strong: #bab2a6;
+  --dc-ink: #1b1814;
+  --dc-ink-body: #332e27;
+  --dc-ink-muted: #5a5349;
+  --dc-ink-subtle: #6e665a;
+  --dc-accent-text: #94620f;
+  --dc-scroll-thumb: #c5beb3;
+  --dc-scroll-thumb-hover: #afa79a;
+  --dc-eval-area: #fcfbf9;
+  --dc-eval-line: #b58024;
+  --dc-eval-dot-stroke: #ffffff;
+}
+
+.dark {
+  --dc-canvas: #161512;
+  --dc-canvas-alpha: rgba(22, 21, 18, 0.95);
+  --dc-surface: #23211d;
+  --dc-surface-alt: #1e1c18;
+  --dc-surface-inset: #1a1815;
+  --dc-surface-raised: #2a2722;
+  --dc-surface-hover: #35322c;
+  --dc-border: #312e29;
+  --dc-border-subtle: #2a2722;
+  --dc-border-strong: #464139;
+  --dc-ink: #f5f2eb;
+  --dc-ink-body: #dad7d0;
+  --dc-ink-muted: #9e998f;
+  --dc-ink-subtle: #837e75;
+  --dc-accent-text: #d4a24c;
+  --dc-scroll-thumb: #2f3339;
+  --dc-scroll-thumb-hover: #3f4650;
+  --dc-eval-area: #efece5;
+  --dc-eval-line: #d4a24c;
+  --dc-eval-dot-stroke: #161512;
+}
+
+@theme inline {
+  --color-dc-canvas: var(--dc-canvas);
+  --color-dc-surface: var(--dc-surface);
+  --color-dc-surface-alt: var(--dc-surface-alt);
+  --color-dc-surface-inset: var(--dc-surface-inset);
+  --color-dc-surface-raised: var(--dc-surface-raised);
+  --color-dc-surface-hover: var(--dc-surface-hover);
+  --color-dc-border: var(--dc-border);
+  --color-dc-border-subtle: var(--dc-border-subtle);
+  --color-dc-border-strong: var(--dc-border-strong);
+  --color-dc-ink: var(--dc-ink);
+  --color-dc-ink-body: var(--dc-ink-body);
+  --color-dc-ink-muted: var(--dc-ink-muted);
+  --color-dc-ink-subtle: var(--dc-ink-subtle);
+  --color-dc-accent-text: var(--dc-accent-text);
+}
+
 @layer base {
   html, body {
-    background-color: #161512;
-    color: #edeff2;
+    background-color: var(--dc-canvas);
+    color: var(--dc-ink-body);
     font-family: var(--font-sans);
     overflow-x: clip;
   }
@@ -54,11 +118,11 @@ cg-board square.dc-hint-origin,
   background: transparent;
 }
 .dc-scroll::-webkit-scrollbar-thumb {
-  background: #2f3339;
+  background: var(--dc-scroll-thumb);
   border-radius: 3px;
 }
 .dc-scroll::-webkit-scrollbar-thumb:hover {
-  background: #3f4650;
+  background: var(--dc-scroll-thumb-hover);
 }
 
 /* =========================================================================
@@ -96,6 +160,14 @@ cg-board square.dc-hint-origin,
 
 .dc-cg-wrap cg-board square.last-move {
   will-change: auto;
+}
+
+.dc-cg-wrap cg-board square.current-premove {
+  background-color: rgba(20, 85, 130, 0.52);
+}
+
+.dc-cg-wrap cg-board square.move-dest.premove-dest {
+  background: radial-gradient(rgba(20, 85, 130, 0.55) 19%, rgba(0, 0, 0, 0) 20%);
 }
 
 .dc-cg-wrap cg-container {
@@ -150,7 +222,7 @@ cg-board square.dc-hint-origin,
 }
 
 /* =========================================================================
-   6 Local CSS-Only Board Themes for Chessground
+   12 Free 2D Board Themes for Chessground (8 CSS + 4 AGPLv3+ Lichess assets)
    Correct chess orientation: a8=LIGHT, h8=DARK, a1=DARK, h1=LIGHT
    (CSS conic-gradient starts top-center clockwise: TR, BR, BL, TL)
    ========================================================================= */
@@ -209,6 +281,28 @@ cg-board square.dc-hint-origin,
   background-color: rgba(222, 198, 88, 0.42);
 }
 
+.dc-cg-wrap[data-board-theme="purple"] cg-board {
+  background-color: #9f90b0;
+  background-image: conic-gradient(
+    #7d4a8d 90deg, #9f90b0 90deg 180deg, #7d4a8d 180deg 270deg, #9f90b0 270deg
+  );
+  background-size: 25% 25%;
+}
+.dc-cg-wrap[data-board-theme="purple"] cg-board square.last-move {
+  background-color: rgba(212, 162, 76, 0.40);
+}
+
+.dc-cg-wrap[data-board-theme="ic"] cg-board {
+  background-color: #ececec;
+  background-image: conic-gradient(
+    #c1c18e 90deg, #ececec 90deg 180deg, #c1c18e 180deg 270deg, #ececec 270deg
+  );
+  background-size: 25% 25%;
+}
+.dc-cg-wrap[data-board-theme="ic"] cg-board square.last-move {
+  background-color: rgba(155, 199, 0, 0.38);
+}
+
 .dc-cg-wrap[data-board-theme="marble"] cg-board {
   background-color: #e6e4e0;
   background-image:
@@ -222,8 +316,44 @@ cg-board square.dc-hint-origin,
   background-color: rgba(212, 162, 76, 0.36);
 }
 
+.dc-cg-wrap[data-board-theme="wood"] cg-board {
+  background-color: #d8be98;
+  background-image: url('/boards/wood.jpg');
+  background-size: 100% 100%;
+}
+.dc-cg-wrap[data-board-theme="wood"] cg-board square.last-move {
+  background-color: rgba(155, 199, 0, 0.40);
+}
+
+.dc-cg-wrap[data-board-theme="maple"] cg-board {
+  background-color: #e8cfa6;
+  background-image: url('/boards/maple.jpg');
+  background-size: 100% 100%;
+}
+.dc-cg-wrap[data-board-theme="maple"] cg-board square.last-move {
+  background-color: rgba(155, 199, 0, 0.40);
+}
+
+.dc-cg-wrap[data-board-theme="blue-marble"] cg-board {
+  background-color: #b7c8d1;
+  background-image: url('/boards/blue-marble.jpg');
+  background-size: 100% 100%;
+}
+.dc-cg-wrap[data-board-theme="blue-marble"] cg-board square.last-move {
+  background-color: rgba(212, 162, 76, 0.40);
+}
+
+.dc-cg-wrap[data-board-theme="newspaper"] cg-board {
+  background-color: #f6f6f6;
+  background-image: url('/boards/newspaper.svg');
+  background-size: 100% 100%;
+}
+.dc-cg-wrap[data-board-theme="newspaper"] cg-board square.last-move {
+  background-color: rgba(212, 162, 76, 0.40);
+}
+
 /* Crisp alternating contrast for LEFT-side rank labels (1=a1 DARK -> LIGHT ink)
-   and BOTTOM file labels (a=a1 DARK -> LIGHT ink) across all 6 themes */
+   and BOTTOM file labels (a=a1 DARK -> LIGHT ink) across all 12 themes */
 .dc-cg-wrap .orientation-white .ranks :nth-child(odd),
 .dc-cg-wrap .orientation-white .files :nth-child(odd),
 .dc-cg-wrap .orientation-black .ranks :nth-child(even),
@@ -237,16 +367,22 @@ cg-board square.dc-hint-origin,
   color: var(--dc-coord-on-light, #7c5634);
 }
 
-.dc-cg-wrap[data-board-theme="brown"]  { --dc-coord-on-dark: #f0d9b5; --dc-coord-on-light: #7c5634; }
-.dc-cg-wrap[data-board-theme="green"]  { --dc-coord-on-dark: #eeeed2; --dc-coord-on-light: #4f6b36; }
-.dc-cg-wrap[data-board-theme="blue"]   { --dc-coord-on-dark: #eef2f5; --dc-coord-on-light: #4a606c; }
-.dc-cg-wrap[data-board-theme="grey"]   { --dc-coord-on-dark: #f0f0f0; --dc-coord-on-light: #525252; }
-.dc-cg-wrap[data-board-theme="olive"]  { --dc-coord-on-dark: #f0ede0; --dc-coord-on-light: #5a5b40; }
-.dc-cg-wrap[data-board-theme="marble"] { --dc-coord-on-dark: #f0f2f4; --dc-coord-on-light: #455054; }
+.dc-cg-wrap[data-board-theme="brown"]       { --dc-coord-on-dark: #f0d9b5; --dc-coord-on-light: #7c5634; }
+.dc-cg-wrap[data-board-theme="green"]       { --dc-coord-on-dark: #eeeed2; --dc-coord-on-light: #4f6b36; }
+.dc-cg-wrap[data-board-theme="blue"]        { --dc-coord-on-dark: #eef2f5; --dc-coord-on-light: #4a606c; }
+.dc-cg-wrap[data-board-theme="grey"]        { --dc-coord-on-dark: #f0f0f0; --dc-coord-on-light: #525252; }
+.dc-cg-wrap[data-board-theme="olive"]       { --dc-coord-on-dark: #f0ede0; --dc-coord-on-light: #5a5b40; }
+.dc-cg-wrap[data-board-theme="purple"]      { --dc-coord-on-dark: #efeaf4; --dc-coord-on-light: #4e2d5a; }
+.dc-cg-wrap[data-board-theme="ic"]          { --dc-coord-on-dark: #2f2f20; --dc-coord-on-light: #636345; }
+.dc-cg-wrap[data-board-theme="marble"]      { --dc-coord-on-dark: #f0f2f4; --dc-coord-on-light: #455054; }
+.dc-cg-wrap[data-board-theme="wood"]        { --dc-coord-on-dark: #f2e4cc; --dc-coord-on-light: #4e2f12; }
+.dc-cg-wrap[data-board-theme="maple"]       { --dc-coord-on-dark: #faecd6; --dc-coord-on-light: #754e27; }
+.dc-cg-wrap[data-board-theme="blue-marble"] { --dc-coord-on-dark: #e8f0f4; --dc-coord-on-light: #32444f; }
+.dc-cg-wrap[data-board-theme="newspaper"]   { --dc-coord-on-dark: #1d1d1d; --dc-coord-on-light: #444444; }
 
 /* =========================================================================
-   6 Local FOSS Vector Piece Sets (public/pieces/{set}/)
-   Zero external runtime CDN URLs.
+   14 Local Free/Libre Vector Piece Sets (public/pieces/{set}/)
+   Zero non-commercial or non-free assets. Zero external runtime CDN URLs.
    ========================================================================= */
 .dc-cg-wrap[data-piece-set="cburnett"] .cg-wrap piece.pawn.white { background-image: url('/pieces/cburnett/wP.svg'); }
 .dc-cg-wrap[data-piece-set="cburnett"] .cg-wrap piece.bishop.white { background-image: url('/pieces/cburnett/wB.svg'); }
@@ -325,3 +461,107 @@ cg-board square.dc-hint-origin,
 .dc-cg-wrap[data-piece-set="rhosgfx"] .cg-wrap piece.rook.black { background-image: url('/pieces/rhosgfx/bR.svg'); }
 .dc-cg-wrap[data-piece-set="rhosgfx"] .cg-wrap piece.queen.black { background-image: url('/pieces/rhosgfx/bQ.svg'); }
 .dc-cg-wrap[data-piece-set="rhosgfx"] .cg-wrap piece.king.black { background-image: url('/pieces/rhosgfx/bK.svg'); }
+
+.dc-cg-wrap[data-piece-set="fantasy"] .cg-wrap piece.pawn.white { background-image: url('/pieces/fantasy/wP.svg'); }
+.dc-cg-wrap[data-piece-set="fantasy"] .cg-wrap piece.bishop.white { background-image: url('/pieces/fantasy/wB.svg'); }
+.dc-cg-wrap[data-piece-set="fantasy"] .cg-wrap piece.knight.white { background-image: url('/pieces/fantasy/wN.svg'); }
+.dc-cg-wrap[data-piece-set="fantasy"] .cg-wrap piece.rook.white { background-image: url('/pieces/fantasy/wR.svg'); }
+.dc-cg-wrap[data-piece-set="fantasy"] .cg-wrap piece.queen.white { background-image: url('/pieces/fantasy/wQ.svg'); }
+.dc-cg-wrap[data-piece-set="fantasy"] .cg-wrap piece.king.white { background-image: url('/pieces/fantasy/wK.svg'); }
+.dc-cg-wrap[data-piece-set="fantasy"] .cg-wrap piece.pawn.black { background-image: url('/pieces/fantasy/bP.svg'); }
+.dc-cg-wrap[data-piece-set="fantasy"] .cg-wrap piece.bishop.black { background-image: url('/pieces/fantasy/bB.svg'); }
+.dc-cg-wrap[data-piece-set="fantasy"] .cg-wrap piece.knight.black { background-image: url('/pieces/fantasy/bN.svg'); }
+.dc-cg-wrap[data-piece-set="fantasy"] .cg-wrap piece.rook.black { background-image: url('/pieces/fantasy/bR.svg'); }
+.dc-cg-wrap[data-piece-set="fantasy"] .cg-wrap piece.queen.black { background-image: url('/pieces/fantasy/bQ.svg'); }
+.dc-cg-wrap[data-piece-set="fantasy"] .cg-wrap piece.king.black { background-image: url('/pieces/fantasy/bK.svg'); }
+
+.dc-cg-wrap[data-piece-set="firi"] .cg-wrap piece.pawn.white { background-image: url('/pieces/firi/wP.svg'); }
+.dc-cg-wrap[data-piece-set="firi"] .cg-wrap piece.bishop.white { background-image: url('/pieces/firi/wB.svg'); }
+.dc-cg-wrap[data-piece-set="firi"] .cg-wrap piece.knight.white { background-image: url('/pieces/firi/wN.svg'); }
+.dc-cg-wrap[data-piece-set="firi"] .cg-wrap piece.rook.white { background-image: url('/pieces/firi/wR.svg'); }
+.dc-cg-wrap[data-piece-set="firi"] .cg-wrap piece.queen.white { background-image: url('/pieces/firi/wQ.svg'); }
+.dc-cg-wrap[data-piece-set="firi"] .cg-wrap piece.king.white { background-image: url('/pieces/firi/wK.svg'); }
+.dc-cg-wrap[data-piece-set="firi"] .cg-wrap piece.pawn.black { background-image: url('/pieces/firi/bP.svg'); }
+.dc-cg-wrap[data-piece-set="firi"] .cg-wrap piece.bishop.black { background-image: url('/pieces/firi/bB.svg'); }
+.dc-cg-wrap[data-piece-set="firi"] .cg-wrap piece.knight.black { background-image: url('/pieces/firi/bN.svg'); }
+.dc-cg-wrap[data-piece-set="firi"] .cg-wrap piece.rook.black { background-image: url('/pieces/firi/bR.svg'); }
+.dc-cg-wrap[data-piece-set="firi"] .cg-wrap piece.queen.black { background-image: url('/pieces/firi/bQ.svg'); }
+.dc-cg-wrap[data-piece-set="firi"] .cg-wrap piece.king.black { background-image: url('/pieces/firi/bK.svg'); }
+
+.dc-cg-wrap[data-piece-set="kiwen-suwi"] .cg-wrap piece.pawn.white { background-image: url('/pieces/kiwen-suwi/wP.svg'); }
+.dc-cg-wrap[data-piece-set="kiwen-suwi"] .cg-wrap piece.bishop.white { background-image: url('/pieces/kiwen-suwi/wB.svg'); }
+.dc-cg-wrap[data-piece-set="kiwen-suwi"] .cg-wrap piece.knight.white { background-image: url('/pieces/kiwen-suwi/wN.svg'); }
+.dc-cg-wrap[data-piece-set="kiwen-suwi"] .cg-wrap piece.rook.white { background-image: url('/pieces/kiwen-suwi/wR.svg'); }
+.dc-cg-wrap[data-piece-set="kiwen-suwi"] .cg-wrap piece.queen.white { background-image: url('/pieces/kiwen-suwi/wQ.svg'); }
+.dc-cg-wrap[data-piece-set="kiwen-suwi"] .cg-wrap piece.king.white { background-image: url('/pieces/kiwen-suwi/wK.svg'); }
+.dc-cg-wrap[data-piece-set="kiwen-suwi"] .cg-wrap piece.pawn.black { background-image: url('/pieces/kiwen-suwi/bP.svg'); }
+.dc-cg-wrap[data-piece-set="kiwen-suwi"] .cg-wrap piece.bishop.black { background-image: url('/pieces/kiwen-suwi/bB.svg'); }
+.dc-cg-wrap[data-piece-set="kiwen-suwi"] .cg-wrap piece.knight.black { background-image: url('/pieces/kiwen-suwi/bN.svg'); }
+.dc-cg-wrap[data-piece-set="kiwen-suwi"] .cg-wrap piece.rook.black { background-image: url('/pieces/kiwen-suwi/bR.svg'); }
+.dc-cg-wrap[data-piece-set="kiwen-suwi"] .cg-wrap piece.queen.black { background-image: url('/pieces/kiwen-suwi/bQ.svg'); }
+.dc-cg-wrap[data-piece-set="kiwen-suwi"] .cg-wrap piece.king.black { background-image: url('/pieces/kiwen-suwi/bK.svg'); }
+
+.dc-cg-wrap[data-piece-set="mpchess"] .cg-wrap piece.pawn.white { background-image: url('/pieces/mpchess/wP.svg'); }
+.dc-cg-wrap[data-piece-set="mpchess"] .cg-wrap piece.bishop.white { background-image: url('/pieces/mpchess/wB.svg'); }
+.dc-cg-wrap[data-piece-set="mpchess"] .cg-wrap piece.knight.white { background-image: url('/pieces/mpchess/wN.svg'); }
+.dc-cg-wrap[data-piece-set="mpchess"] .cg-wrap piece.rook.white { background-image: url('/pieces/mpchess/wR.svg'); }
+.dc-cg-wrap[data-piece-set="mpchess"] .cg-wrap piece.queen.white { background-image: url('/pieces/mpchess/wQ.svg'); }
+.dc-cg-wrap[data-piece-set="mpchess"] .cg-wrap piece.king.white { background-image: url('/pieces/mpchess/wK.svg'); }
+.dc-cg-wrap[data-piece-set="mpchess"] .cg-wrap piece.pawn.black { background-image: url('/pieces/mpchess/bP.svg'); }
+.dc-cg-wrap[data-piece-set="mpchess"] .cg-wrap piece.bishop.black { background-image: url('/pieces/mpchess/bB.svg'); }
+.dc-cg-wrap[data-piece-set="mpchess"] .cg-wrap piece.knight.black { background-image: url('/pieces/mpchess/bN.svg'); }
+.dc-cg-wrap[data-piece-set="mpchess"] .cg-wrap piece.rook.black { background-image: url('/pieces/mpchess/bR.svg'); }
+.dc-cg-wrap[data-piece-set="mpchess"] .cg-wrap piece.queen.black { background-image: url('/pieces/mpchess/bQ.svg'); }
+.dc-cg-wrap[data-piece-set="mpchess"] .cg-wrap piece.king.black { background-image: url('/pieces/mpchess/bK.svg'); }
+
+.dc-cg-wrap[data-piece-set="pirouetti"] .cg-wrap piece.pawn.white { background-image: url('/pieces/pirouetti/wP.svg'); }
+.dc-cg-wrap[data-piece-set="pirouetti"] .cg-wrap piece.bishop.white { background-image: url('/pieces/pirouetti/wB.svg'); }
+.dc-cg-wrap[data-piece-set="pirouetti"] .cg-wrap piece.knight.white { background-image: url('/pieces/pirouetti/wN.svg'); }
+.dc-cg-wrap[data-piece-set="pirouetti"] .cg-wrap piece.rook.white { background-image: url('/pieces/pirouetti/wR.svg'); }
+.dc-cg-wrap[data-piece-set="pirouetti"] .cg-wrap piece.queen.white { background-image: url('/pieces/pirouetti/wQ.svg'); }
+.dc-cg-wrap[data-piece-set="pirouetti"] .cg-wrap piece.king.white { background-image: url('/pieces/pirouetti/wK.svg'); }
+.dc-cg-wrap[data-piece-set="pirouetti"] .cg-wrap piece.pawn.black { background-image: url('/pieces/pirouetti/bP.svg'); }
+.dc-cg-wrap[data-piece-set="pirouetti"] .cg-wrap piece.bishop.black { background-image: url('/pieces/pirouetti/bB.svg'); }
+.dc-cg-wrap[data-piece-set="pirouetti"] .cg-wrap piece.knight.black { background-image: url('/pieces/pirouetti/bN.svg'); }
+.dc-cg-wrap[data-piece-set="pirouetti"] .cg-wrap piece.rook.black { background-image: url('/pieces/pirouetti/bR.svg'); }
+.dc-cg-wrap[data-piece-set="pirouetti"] .cg-wrap piece.queen.black { background-image: url('/pieces/pirouetti/bQ.svg'); }
+.dc-cg-wrap[data-piece-set="pirouetti"] .cg-wrap piece.king.black { background-image: url('/pieces/pirouetti/bK.svg'); }
+
+.dc-cg-wrap[data-piece-set="pixel"] .cg-wrap piece.pawn.white { background-image: url('/pieces/pixel/wP.svg'); }
+.dc-cg-wrap[data-piece-set="pixel"] .cg-wrap piece.bishop.white { background-image: url('/pieces/pixel/wB.svg'); }
+.dc-cg-wrap[data-piece-set="pixel"] .cg-wrap piece.knight.white { background-image: url('/pieces/pixel/wN.svg'); }
+.dc-cg-wrap[data-piece-set="pixel"] .cg-wrap piece.rook.white { background-image: url('/pieces/pixel/wR.svg'); }
+.dc-cg-wrap[data-piece-set="pixel"] .cg-wrap piece.queen.white { background-image: url('/pieces/pixel/wQ.svg'); }
+.dc-cg-wrap[data-piece-set="pixel"] .cg-wrap piece.king.white { background-image: url('/pieces/pixel/wK.svg'); }
+.dc-cg-wrap[data-piece-set="pixel"] .cg-wrap piece.pawn.black { background-image: url('/pieces/pixel/bP.svg'); }
+.dc-cg-wrap[data-piece-set="pixel"] .cg-wrap piece.bishop.black { background-image: url('/pieces/pixel/bB.svg'); }
+.dc-cg-wrap[data-piece-set="pixel"] .cg-wrap piece.knight.black { background-image: url('/pieces/pixel/bN.svg'); }
+.dc-cg-wrap[data-piece-set="pixel"] .cg-wrap piece.rook.black { background-image: url('/pieces/pixel/bR.svg'); }
+.dc-cg-wrap[data-piece-set="pixel"] .cg-wrap piece.queen.black { background-image: url('/pieces/pixel/bQ.svg'); }
+.dc-cg-wrap[data-piece-set="pixel"] .cg-wrap piece.king.black { background-image: url('/pieces/pixel/bK.svg'); }
+
+.dc-cg-wrap[data-piece-set="letter"] .cg-wrap piece.pawn.white { background-image: url('/pieces/letter/wP.svg'); }
+.dc-cg-wrap[data-piece-set="letter"] .cg-wrap piece.bishop.white { background-image: url('/pieces/letter/wB.svg'); }
+.dc-cg-wrap[data-piece-set="letter"] .cg-wrap piece.knight.white { background-image: url('/pieces/letter/wN.svg'); }
+.dc-cg-wrap[data-piece-set="letter"] .cg-wrap piece.rook.white { background-image: url('/pieces/letter/wR.svg'); }
+.dc-cg-wrap[data-piece-set="letter"] .cg-wrap piece.queen.white { background-image: url('/pieces/letter/wQ.svg'); }
+.dc-cg-wrap[data-piece-set="letter"] .cg-wrap piece.king.white { background-image: url('/pieces/letter/wK.svg'); }
+.dc-cg-wrap[data-piece-set="letter"] .cg-wrap piece.pawn.black { background-image: url('/pieces/letter/bP.svg'); }
+.dc-cg-wrap[data-piece-set="letter"] .cg-wrap piece.bishop.black { background-image: url('/pieces/letter/bB.svg'); }
+.dc-cg-wrap[data-piece-set="letter"] .cg-wrap piece.knight.black { background-image: url('/pieces/letter/bN.svg'); }
+.dc-cg-wrap[data-piece-set="letter"] .cg-wrap piece.rook.black { background-image: url('/pieces/letter/bR.svg'); }
+.dc-cg-wrap[data-piece-set="letter"] .cg-wrap piece.queen.black { background-image: url('/pieces/letter/bQ.svg'); }
+.dc-cg-wrap[data-piece-set="letter"] .cg-wrap piece.king.black { background-image: url('/pieces/letter/bK.svg'); }
+
+.dc-cg-wrap[data-piece-set="shapes"] .cg-wrap piece.pawn.white { background-image: url('/pieces/shapes/wP.svg'); }
+.dc-cg-wrap[data-piece-set="shapes"] .cg-wrap piece.bishop.white { background-image: url('/pieces/shapes/wB.svg'); }
+.dc-cg-wrap[data-piece-set="shapes"] .cg-wrap piece.knight.white { background-image: url('/pieces/shapes/wN.svg'); }
+.dc-cg-wrap[data-piece-set="shapes"] .cg-wrap piece.rook.white { background-image: url('/pieces/shapes/wR.svg'); }
+.dc-cg-wrap[data-piece-set="shapes"] .cg-wrap piece.queen.white { background-image: url('/pieces/shapes/wQ.svg'); }
+.dc-cg-wrap[data-piece-set="shapes"] .cg-wrap piece.king.white { background-image: url('/pieces/shapes/wK.svg'); }
+.dc-cg-wrap[data-piece-set="shapes"] .cg-wrap piece.pawn.black { background-image: url('/pieces/shapes/bP.svg'); }
+.dc-cg-wrap[data-piece-set="shapes"] .cg-wrap piece.bishop.black { background-image: url('/pieces/shapes/bB.svg'); }
+.dc-cg-wrap[data-piece-set="shapes"] .cg-wrap piece.knight.black { background-image: url('/pieces/shapes/bN.svg'); }
+.dc-cg-wrap[data-piece-set="shapes"] .cg-wrap piece.rook.black { background-image: url('/pieces/shapes/bR.svg'); }
+.dc-cg-wrap[data-piece-set="shapes"] .cg-wrap piece.queen.black { background-image: url('/pieces/shapes/bQ.svg'); }
+.dc-cg-wrap[data-piece-set="shapes"] .cg-wrap piece.king.black { background-image: url('/pieces/shapes/bK.svg'); }
